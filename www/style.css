@@ -11,10 +11,7 @@ html, body {
     overflow: hidden;
     touch-action: none;
     position: fixed;
-}
-
-body {
-    background: #1a5f7a;
+    background: #1c1530; /* Deep moody background for start screen */
 }
 
 canvas {
@@ -33,9 +30,10 @@ canvas {
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    background: rgba(10, 40, 60, 0.85);
+    background: rgba(28, 21, 48, 0.9);
     color: white;
     z-index: 10;
+    transition: opacity 0.5s ease;
 }
 
 #gameOver {
@@ -44,20 +42,20 @@ canvas {
 
 h1 {
     font-size: 2.5rem;
-    color: #82c91e;
-    text-shadow: 0 0 15px #82c91e60;
+    color: #f4a261; /* Moodboard sunset orange */
+    text-shadow: 0 0 15px #f4a26160;
     margin-bottom: 0.5rem;
 }
 
 h2 {
     font-size: 2.2rem;
-    color: #fab005;
+    color: #e9c46a;
     margin-bottom: 1rem;
 }
 
 p {
     font-size: 1.1rem;
-    color: #c5f6fa;
+    color: #e0e1dd;
     margin-bottom: 2rem;
     text-align: center;
     padding: 0 1rem;
@@ -68,11 +66,11 @@ button {
     font-size: 1.1rem;
     border: none;
     border-radius: 50px;
-    background: linear-gradient(45deg, #69db7c, #3bc9db);
-    color: #0a3d62;
+    background: linear-gradient(45deg, #e9c46a, #f4a261);
+    color: #1c1530;
     font-weight: bold;
     cursor: pointer;
-    box-shadow: 0 4px 15px rgba(57, 207, 181, 0.3);
+    box-shadow: 0 4px 15px rgba(244, 162, 97, 0.4);
     transition: transform 0.2s;
 }
 
@@ -87,22 +85,58 @@ button:hover {
     width: 100%;
     padding: 1rem;
     justify-content: space-between;
+    align-items: flex-start;
     color: white;
-    font-size: 1.1rem;
+    font-size: 1rem;
     z-index: 5;
     display: none;
+    pointer-events: none; /* Let touches pass through to canvas */
 }
 
-.score {
+.stat-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.bar-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.7rem;
+    letter-spacing: 1px;
+    font-weight: bold;
+    color: #e0e1dd;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+}
+
+.bar-bg {
+    width: 100px;
+    height: 8px;
+    background: rgba(0, 0, 0, 0.4);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    width: 50%;
+    transition: width 0.3s ease;
+}
+
+.hunger-fill { background: #e76f51; }
+.strain-fill { background: #e9c46a; }
+.focus-fill { background: #2a9d8f; }
+
+.score-display, .highscore-display {
     background: rgba(0, 0, 0, 0.3);
     padding: 0.4rem 1rem;
     border-radius: 20px;
+    backdrop-filter: blur(4px);
+    margin-left: 10px;
 }
 
-.highscore {
-    background: rgba(129, 201, 30, 0.15);
-    padding: 0.4rem 1rem;
-    border-radius: 20px;
+.highscore-display {
     color: #b2f2bb;
 }
 
@@ -112,7 +146,7 @@ button:hover {
     left: 0;
     width: 100%;
     height: 100%;
-    background: #1a5f7a;
+    background: #1c1530;
     color: white;
     display: none;
     justify-content: center;
