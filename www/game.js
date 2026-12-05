@@ -47,14 +47,22 @@ if (window.DeviceOrientationEvent) {
     });
 }
 
+// --- TOUCH MAPPING FIX ---
+function updateTouchTarget(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    fish.targetX = (e.touches[0].clientX - rect.left) * scaleX;
+    fish.targetY = (e.touches[0].clientY - rect.top) * scaleY;
+}
+
 canvas.addEventListener('touchstart', e => {
     if (!gameRunning) return;
     e.preventDefault();
     lastTouchTime = performance.now();
     tiltX = 0;
     tiltY = 0;
-    fish.targetX = e.touches[0].clientX;
-    fish.targetY = e.touches[0].clientY;
+    updateTouchTarget(e);
 }, { passive: false });
 
 canvas.addEventListener('touchmove', e => {
@@ -63,16 +71,19 @@ canvas.addEventListener('touchmove', e => {
     lastTouchTime = performance.now();
     tiltX = 0;
     tiltY = 0;
-    fish.targetX = e.touches[0].clientX;
-    fish.targetY = e.touches[0].clientY;
+    updateTouchTarget(e);
 }, { passive: false });
 
+// Keep mouse mapping accurate too for desktop testing
 canvas.addEventListener('mousemove', e => {
     if (!gameRunning) return;
     tiltX = 0;
     tiltY = 0;
-    fish.targetX = e.clientX;
-    fish.targetY = e.clientY;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    fish.targetX = (e.clientX - rect.left) * scaleX;
+    fish.targetY = (e.clientY - rect.top) * scaleY;
 });
 
 function initGame() {
@@ -375,8 +386,13 @@ function draw() {
 function gameLoop(timestamp) {
     const deltaTime = timestamp - (gameLoop.lastTime || timestamp);
     gameLoop.lastTime = timestamp;
-    update(deltaTime);
-    draw();
+    
+    // Only update and draw when the game is actually running
+    if (gameRunning) {
+        update(deltaTime);
+        draw();
+    }
+    
     requestAnimationFrame(gameLoop);
 }
 
@@ -402,5 +418,5 @@ function gameOver() {
 document.getElementById('startBtn').addEventListener('click', startGame);
 document.getElementById('restartBtn').addEventListener('click', startGame);
 
-initGame();
+// Removed the initial initGame() call here so the game waits for the player.
 requestAnimationFrame(gameLoop);
