@@ -16,8 +16,22 @@
     </div>
 
     <div id="gameUI">
-        <div class="score">Lilies: <span id="score">0</span></div>
-        <div class="highscore">Best: <span id="highscore">0</span></div>
+        <div class="stat-bars">
+            <div class="bar-group">
+                <span>HUNGER</span>
+                <div class="bar-bg"><div class="bar-fill hunger-fill" id="hungerBar"></div></div>
+            </div>
+            <div class="bar-group">
+                <span>STRAIN</span>
+                <div class="bar-bg"><div class="bar-fill strain-fill" id="strainBar"></div></div>
+            </div>
+            <div class="bar-group">
+                <span>FOCUS</span>
+                <div class="bar-bg"><div class="bar-fill focus-fill" id="focusBar"></div></div>
+            </div>
+        </div>
+        <div class="score-display">Lilies: <span id="score">0</span></div>
+        <div class="highscore-display">Best: <span id="highscore">0</span></div>
     </div>
 
     <div id="gameOver">
