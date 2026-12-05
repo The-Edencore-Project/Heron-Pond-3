@@ -1,6 +1,12 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
+// Load Parallax Images
+const bgMountains = new Image();
+bgMountains.src = 'assets/images/parallax/mountains.png';
+const bgGrass = new Image();
+bgGrass.src = 'assets/images/parallax/grass.png';
+
 function resizeCanvas() {
     const w = Math.min(window.innerWidth, window.innerHeight * 1.778);
     const h = w / 1.778;
@@ -74,7 +80,6 @@ canvas.addEventListener('touchmove', e => {
     updateTouchTarget(e);
 }, { passive: false });
 
-// Keep mouse mapping accurate too for desktop testing
 canvas.addEventListener('mousemove', e => {
     if (!gameRunning) return;
     tiltX = 0;
@@ -178,7 +183,8 @@ function updateHeron(deltaTime) {
             return;
         }
 
-        if (heron.y > canvas.height + 50) {
+        // Dive timeout safety (if it aims upward and misses)
+        if (heron.y > canvas.height + 50 || heron.diveSpeed > 15) {
             heron.active = false;
             heron.diving = false;
             heron.cooldown = 4000 + Math.random() * 3000;
@@ -206,6 +212,24 @@ function update(deltaTime) {
     fish.x += dx * 0.08;
     fish.y += dy * 0.08;
     fish.angle = Math.atan2(dy, dx);
+
+    // --- UI Dressing: Subtle bar animations ---
+    const hungerBar = document.getElementById('hungerBar');
+    const strainBar = document.getElementById('strainBar');
+    const focusBar = document.getElementById('focusBar');
+    if (hungerBar && strainBar && focusBar) {
+        // Hunger slowly drops over time, refills when catching lilies
+        let hungerValue = Math.max(10, 100 - (time / 1000) + (score * 5));
+        hungerBar.style.width = `${Math.min(100, hungerValue)}%`;
+
+        // Strain rises when heron is active/diving, drops when safe
+        let strainValue = heron.active ? (heron.diving ? 90 : 40) : 15;
+        strainBar.style.width = `${strainValue}%`;
+
+        // Focus rises the deeper you go
+        let focusValue = 100 - ((fish.y / canvas.height) * 100);
+        focusBar.style.width = `${Math.max(10, focusValue)}%`;
+    }
 
     if (Math.random() < 0.015) spawnLily();
 
@@ -245,28 +269,54 @@ function update(deltaTime) {
 }
 
 function draw() {
-    const sky = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.25);
-    sky.addColorStop(0, '#fccb6e');
-    sky.addColorStop(1, '#98d8c8');
+    // 1. Draw Moodboard Sky (Deep purple/pink)
+    const sky = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.35);
+    sky.addColorStop(0, '#2a1b38');
+    sky.addColorStop(1, '#6c3b59');
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, canvas.width, canvas.height * 0.25);
+    ctx.fillRect(0, 0, canvas.width, canvas.height * 0.35);
 
-    const water = ctx.createLinearGradient(0, canvas.height * 0.18, 0, canvas.height);
-    water.addColorStop(0, 'rgba(69, 162, 158, 0.85)');
-    water.addColorStop(0.5, '#1a759f');
-    water.addColorStop(1, '#073b4c');
+    // 2. Draw Glowing Moon/Sun
+    ctx.fillStyle = '#fdf0d5';
+    ctx.shadowColor = '#fdf0d5';
+    ctx.shadowBlur = 40;
+    ctx.beginPath();
+    ctx.arc(canvas.width * 0.8, canvas.height * 0.15, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0; // Reset shadow
+
+    // 3. Draw Parallax Mountains
+    if (bgMountains.complete && bgMountains.naturalWidth > 0) {
+        ctx.globalAlpha = 0.4;
+        ctx.drawImage(bgMountains, 0, canvas.height * 0.15, canvas.width, canvas.height * 0.2);
+        ctx.globalAlpha = 1.0;
+    }
+
+    // 4. Draw Moody Water (Dark Indigo/Blue)
+    const water = ctx.createLinearGradient(0, canvas.height * 0.28, 0, canvas.height);
+    water.addColorStop(0, '#232c4a');
+    water.addColorStop(0.5, '#141a2e');
+    water.addColorStop(1, '#0a0d17');
     ctx.fillStyle = water;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, canvas.height * 0.28, canvas.width, canvas.height * 0.72);
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+    // 5. Draw Parallax Grass at waterline
+    if (bgGrass.complete && bgGrass.naturalWidth > 0) {
+        ctx.globalAlpha = 0.5;
+        ctx.drawImage(bgGrass, 0, canvas.height * 0.25, canvas.width, canvas.height * 0.1);
+        ctx.globalAlpha = 1.0;
+    }
+
+    // Light rays
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
     for (let i = 0; i < 8; i++) {
-        const y = canvas.height * 0.2 + Math.sin(time / 600 + i) * 3;
+        const y = canvas.height * 0.3 + Math.sin(time / 600 + i) * 3;
         ctx.fillRect(0, y, canvas.width, 2);
     }
 
     reeds.forEach(reed => {
         const sway = Math.sin(time / 900 + reed.sway) * 4;
-        ctx.strokeStyle = '#2d6a4f';
+        ctx.strokeStyle = '#1b3b2b'; // Darker moody green
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(reed.x, canvas.height);
@@ -277,21 +327,21 @@ function draw() {
     bubbles.forEach(b => {
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
         ctx.fill();
     });
 
     lilies.forEach(lily => {
         const floatY = lily.y + Math.sin(lily.sway * 2) * 2;
-        ctx.fillStyle = '#52b69a';
+        ctx.fillStyle = '#2d6a4f';
         ctx.beginPath();
         ctx.ellipse(lily.x, floatY, lily.size, lily.size * 0.7, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffd6a5';
+        ctx.fillStyle = '#e9c46a';
         ctx.beginPath();
         ctx.arc(lily.x, floatY - 5, 6, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#fdffb6';
+        ctx.fillStyle = '#f4a261';
         ctx.beginPath();
         ctx.arc(lily.x, floatY - 5, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -387,7 +437,6 @@ function gameLoop(timestamp) {
     const deltaTime = timestamp - (gameLoop.lastTime || timestamp);
     gameLoop.lastTime = timestamp;
     
-    // Only update and draw when the game is actually running
     if (gameRunning) {
         update(deltaTime);
         draw();
@@ -418,5 +467,4 @@ function gameOver() {
 document.getElementById('startBtn').addEventListener('click', startGame);
 document.getElementById('restartBtn').addEventListener('click', startGame);
 
-// Removed the initial initGame() call here so the game waits for the player.
 requestAnimationFrame(gameLoop);
