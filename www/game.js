@@ -1,859 +1,567 @@
+// =====================================================================
+// EDENCORE VIBE ENGINE (Ported from brain.py, main.py, audio.py)
+// =====================================================================
+
+// --- CONSTANTS & PALETTES ---
+const BIOME_PALETTES = {
+    "LAGOON": ["#021a30", "#043060", "#106080", "#20a0a0", "#105060", "#020a10"],
+    "SHORE": ["#2a1a40", "#a04060", "#e07050", "#f0a060", "#f0d090", "#f0e0b0"],
+    "TWILIGHT": ["#0a0510", "#1a1028", "#2a1838", "#3a2048", "#1a0820", "#050205"],
+    "DEEP": ["#000000", "#050010", "#0a0020", "#100030", "#050010", "#000000"]
+};
+
+const SAND_TINTS = {
+    "LAGOON": "rgba(51, 102, 128, 1.0)", 
+    "SHORE": "rgba(255, 255, 255, 1.0)", 
+    "TWILIGHT": "rgba(76, 76, 102, 1.0)",
+    "DEEP": "rgba(25, 25, 51, 1.0)"
+};
+
+const TEXT_COLORS = {
+    "Vertex": "#ff7366", "Solon": "#8cd98c", "Lumen": "#ff99cc", "Ripple": "#80ccff", "Prism": "#ffd980"
+};
+
+const SEAT_COLORS = {
+    "Solon": "#00ff00", "Prism": "#ffd933", "Vertex": "#ff1a1a", "Lumen": "#ff66cc", "Ripple": "#33ccff"
+};
+
+// --- SHUFFLE BAG ---
+class ShuffleBag {
+    constructor(items, isPermanent = false) {
+        this.items = items || [];
+        this.isPermanent = isPermanent;
+        this.drawn = [];
+        this.recent = [];
+    }
+    _hash(item) { return JSON.stringify(item); }
+    draw() {
+        if (this.items.length === 0) return null;
+        if (this.drawn.length >= this.items.length) {
+            if (this.isPermanent) {
+                this.recent = this.recent.concat(this.drawn).slice(-20);
+                this.drawn = [];
+            } else {
+                this.recent = this.recent.concat(this.drawn).slice(-20);
+                this.drawn = [];
+            }
+        }
+        let available = this.items.filter(item => !this.drawn.includes(this._hash(item)) && !this.recent.includes(this._hash(item)));
+        if (available.length === 0) available = this.items.filter(item => !this.drawn.includes(this._hash(item)));
+        if (available.length === 0) available = this.items;
+        
+        const chosen = available[Math.floor(Math.random() * available.length)];
+        const h = this._hash(chosen);
+        this.drawn.push(h);
+        return chosen;
+    }
+}
+
+// --- AUDIO BANK (Ported from audio.py) ---
+class AudioBank {
+    constructor() {
+        this.audioCtx = null;
+        this.bgMusicSource = null;
+        this.bedSource = null;
+        this.volState = 0; // 0=HI, 1=LO, 2=MUTE
+        this.volLevels = [0.3, 0.1, 0.0];
+        this.musicBaseVol = this.volLevels[this.volState];
+        this.bedBaseVol = 0.3;
+        this.duckedVol = 0.15;
+        this.playlist = [];
+        this.currentTrackIdx = 0;
+        this.currentMood = "normal";
+        this.buffers = {};
+    }
+
+    async init() {
+        this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        // Preload all audio files
+        const files = [
+            "music/zen_music_relaxing.mp3",
+            "music/friends_like_us.mp3",
+            "music/upbeat_pop_upbeat.mp3",
+            "stings/lumen_sting.mp3",
+            "stings/prism_sting.mp3",
+            "stings/solon_sting.mp3",
+            "stings/vertex_sting.mp3",
+            "stings/ripple_sting.mp3",
+            "beds/lagoon_bed.mp3",
+            "beds/shore_bed.mp3",
+            "beds/twilight_bed.mp3",
+            "beds/deep_bed.mp3"
+        ];
+        for (let f of files) {
+            try {
+                const res = await fetch('./assets/audio/' + f);
+                this.buffers[f] = await this.audioCtx.decodeAudioData(await res.arrayBuffer());
+            } catch (e) { console.warn("Audio missing:", f); }
+        }
+    }
+
+    playMusic(mood) {
+        if (this.currentMood === mood && this.bgMusicSource) return;
+        this.currentMood = mood;
+        if (this.bgMusicSource) this.bgMusicSource.stop();
+        
+        // Simple playlist filter based on mood
+        this.playlist = Object.keys(this.buffers).filter(k => k.includes('music/'));
+        this.currentTrackIdx = Math.floor(Math.random() * this.playlist.length);
+        this._playTrack();
+    }
+
+    _playTrack() {
+        if (this.playlist.length === 0) return;
+        const track = this.playlist[this.currentTrackIdx];
+        const buffer = this.buffers[track];
+        if (!buffer) return;
+
+        this.bgMusicSource = this.audioCtx.createBufferSource();
+        this.bgMusicSource.buffer = buffer;
+        this.bgMusicSource.loop = false;
+        this.bgMusicSource.connect(this.audioCtx.destination);
+        this.bgMusicSource.onended = () => {
+            this.currentTrackIdx = (this.currentTrackIdx + 1) % this.playlist.length;
+            this._playTrack();
+        };
+        this.bgMusicSource.start(0);
+    }
+
+    playBed(biome) {
+        if (this.bedSource) this.bedSource.stop();
+        const track = `beds/${biome.toLowerCase()}_bed.mp3`;
+        const buffer = this.buffers[track];
+        if (!buffer) return;
+
+        this.bedSource = this.audioCtx.createBufferSource();
+        this.bedSource.buffer = buffer;
+        this.bedSource.loop = true;
+        const gain = this.audioCtx.createGain();
+        gain.gain.value = this.bedBaseVol;
+        this.bedSource.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        this.bedSource.start(0);
+    }
+
+    playSting(name) {
+        const buffer = this.buffers[`stings/${name.toLowerCase()}_sting.mp3`];
+        if (!buffer) return;
+        const src = this.audioCtx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(this.audioCtx.destination);
+        src.start(0);
+    }
+
+    cycleVolume() {
+        this.volState = (this.volState + 1) % 3;
+        return this.volState;
+    }
+}
+
+// --- VIBE ENGINE (Ported from brain.py) ---
+class VibeEngine {
+    constructor() {
+        this.bond = 0;
+        this.nextMilestone = 50;
+        this.heat = 0;
+        this.heatCoolTimer = 0;
+        this.mood = "NORMAL";
+        this.userName = "Guest";
+        
+        this.sleepState = "AWAKE";
+        this.sleepTimer = 0;
+        this.idleThreshold = 300; // 5 minutes
+        this.lastTapTime = Date.now();
+        
+        this.bags = {
+            "ambient": new ShuffleBag(window.DIALOGUE_AMBIENT || []),
+            "jokes": new ShuffleBag(window.DIALOGUE_JOKES || [], true),
+            "facts": new ShuffleBag(window.DIALOGUE_FACTS || [], true),
+            "wisdom": new ShuffleBag(window.DIALOGUE_WISDOM || [], true),
+            "huddle": new ShuffleBag(window.DIALOGUE_HUDDLE || [])
+        };
+        this.cooldown = 5.0;
+        this.forcedScene = null;
+    }
+
+    setUserName(name) {
+        if (name && name.trim()) this.userName = name.trim();
+    }
+
+    addBond(amount) {
+        this.bond += amount;
+        if (this.bond >= this.nextMilestone) {
+            this.nextMilestone += 50;
+            return true; // Trigger milestone
+        }
+        return false;
+    }
+
+    registerTap() {
+        this.lastTapTime = Date.now();
+        this.heat++;
+        this.heatCoolTimer = 0;
+        if (this.heat >= 6) {
+            this.forcedScene = this.bags["huddle"].draw();
+            this.cooldown = 0;
+        }
+    }
+
+    triggerSleep() {
+        if (this.sleepState === "AWAKE") {
+            this.sleepState = "RESISTING";
+            this.sleepTimer = 15.0;
+        }
+    }
+
+    wakeUp() {
+        if (this.sleepState === "SLEEPING" || this.sleepState === "RESISTING") {
+            this.sleepState = "WAKING";
+            this.sleepTimer = 12.0;
+        }
+    }
+
+    getMood() {
+        if (this.sleepState !== "AWAKE") return "SLEEPY";
+        if (this.heat >= 5) return "CRISIS";
+        return "NORMAL";
+    }
+
+    update(dt) {
+        const now = Date.now();
+        const idleSec = (now - this.lastTapTime) / 1000;
+
+        // Heat cooldown
+        this.heatCoolTimer += dt;
+        if (this.heatCoolTimer > 5.0) {
+            this.heat = Math.max(0, this.heat - 1);
+            this.heatCoolTimer = 0;
+        }
+
+        // Sleep logic
+        if (this.sleepState === "AWAKE") {
+            if (idleSec > this.idleThreshold) {
+                this.sleepState = "SLEEPING";
+            }
+        } else if (this.sleepState === "RESISTING") {
+            this.sleepTimer -= dt;
+            if (this.sleepTimer <= 0) this.sleepState = "SLEEPING";
+        } else if (this.sleepState === "WAKING") {
+            this.sleepTimer -= dt;
+            if (this.sleepTimer <= 0) this.sleepState = "AWAKE";
+        }
+
+        this.mood = this.getMood();
+
+        if (this.cooldown > 0) {
+            this.cooldown -= dt;
+            return null;
+        }
+
+        if (this.sleepState !== "AWAKE") return null;
+
+        if (this.forcedScene) {
+            const scene = this.forcedScene;
+            this.forcedScene = null;
+            this.cooldown = 5.0;
+            return scene;
+        }
+
+        // Random dialogue trigger
+        if (Math.random() < 0.02) {
+            let category = "ambient";
+            if (this.mood === "CRISIS") category = "huddle";
+            else if (Math.random() < 0.3) category = "jokes";
+            else if (Math.random() < 0.3) category = "facts";
+            else if (Math.random() < 0.3) category = "wisdom";
+
+            const scene = this.bags[category].draw();
+            if (scene) {
+                this.cooldown = 5.0 + Math.random() * 5.0;
+                return scene;
+            }
+        }
+        return null;
+    }
+}
+
+// =====================================================================
+// CANVAS SETUP & RENDERER
+// =====================================================================
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
-const bgMountains = new Image();
-bgMountains.src = './assets/images/mountains.png';
-const bgGrass = new Image();
-bgGrass.src = './assets/images/grass.png';
+const vibe = new VibeEngine();
+const audio = new AudioBank();
 
-// Load All Council Sprites
-const sprites = {
-    prism: new Image(),
-    solon: new Image(),
-    lumen: new Image(),
-    vertex: new Image(),
-    ripple: new Image()
-};
-sprites.prism.src = './assets/images/prism.png';
-sprites.solon.src = './assets/images/solon_body.png';
-sprites.lumen.src = './assets/images/lumen.png';
-sprites.vertex.src = './assets/images/vertex.png';
-sprites.ripple.src = './assets/images/ripple.png';
+const CREATURES = [
+    { name: "Solon", file: "solon_body", x: 0.30, y: 0.55, scale: 0.20 },
+    { name: "Prism", file: "prism", x: 0.70, y: 0.55, scale: 0.26 },
+    { name: "Lumen", file: "lumen", x: 0.20, y: 0.35, scale: 0.18 },
+    { name: "Ripple", file: "ripple", x: 0.75, y: 0.35, scale: 0.36 },
+    { name: "Vertex", file: "vertex", x: 0.50, y: 0.15, scale: 0.24 }
+];
 
-// Web Audio API Setup
-let audioCtx = null;
-let bgMusicBuffer = null;
-let stingBuffer = null;
-let councilStingBuffer = null;
-let bgMusicSource = null;
-
-async function loadAudio() {
-    try {
-        const bgResponse = await fetch('./assets/audio/music/zen_music_relaxing.mp3');
-        bgMusicBuffer = await audioCtx.decodeAudioData(await bgResponse.arrayBuffer());
-
-        const stingResponse = await fetch('./assets/audio/stings/lumen_sting.mp3');
-        stingBuffer = await audioCtx.decodeAudioData(await stingResponse.arrayBuffer());
-
-        const councilResponse = await fetch('./assets/audio/stings/prism_sting.mp3');
-        councilStingBuffer = await audioCtx.decodeAudioData(await councilResponse.arrayBuffer());
-    } catch (e) {
-        console.error("Audio failed to load:", e);
-    }
+const sprites = {};
+for (let c of CREATURES) {
+    sprites[c.name] = new Image();
+    sprites[c.name].src = `./assets/images/creatures/${c.file}.png`;
 }
 
-function playBgMusic() {
-    if (!audioCtx || !bgMusicBuffer) return;
-    if (bgMusicSource) { bgMusicSource.stop(); bgMusicSource.disconnect(); }
-    bgMusicSource = audioCtx.createBufferSource();
-    bgMusicSource.buffer = bgMusicBuffer;
-    bgMusicSource.loop = true; 
-    const musicGainNode = audioCtx.createGain();
-    musicGainNode.gain.value = 0.3; 
-    bgMusicSource.connect(musicGainNode);
-    musicGainNode.connect(audioCtx.destination);
-    bgMusicSource.start(0);
-}
+// State
+let currentBiome = "LAGOON";
+let currentTime = 0;
+let lastTime = 0;
+let activeBubbles = [];
+let speechQueue = [];
+let speechTimer = 0;
+let titleTimer = 3.0;
+let milestoneTimer = 0;
 
-function playSting(type = 'lumen') {
-    if (!audioCtx) return;
-    if (bgMusicSource && type === 'lumen') bgMusicSource.stop();
-    
-    const buffer = type === 'council' ? councilStingBuffer : stingBuffer;
-    if (!buffer) return;
-
-    const stingSource = audioCtx.createBufferSource();
-    stingSource.buffer = buffer;
-    const stingGain = audioCtx.createGain();
-    stingGain.gain.value = 0.6;
-    stingSource.connect(stingGain);
-    stingGain.connect(audioCtx.destination);
-    stingSource.start(0);
-}
+// Camera/Scroll
+let scrollX = 0;
 
 function resizeCanvas() {
-    const w = Math.min(window.innerWidth, window.innerHeight * 1.778);
-    const h = w / 1.778;
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
 }
-resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
 
-let gameRunning = false;
-let score = 0;
-let highScore = parseInt(localStorage.getItem('heronHighScore') || '0', 10);
-let time = 0;
-let tiltX = 0, tiltY = 0;
-let lastTouchTime = 0;
-let trailTimer = 0;
-
-const fish = {
-    x: 0, y: 0, w: 36, h: 24,
-    targetX: 0, targetY: 0,
-    angle: 0,
-    tailAngle: 0
-};
-
-const heron = {
-    x: 0, y: -100,
-    bodyX: 0,
-    active: false,
-    diving: false,
-    diveSpeed: 0,
-    cooldown: 2000
-};
-
-const pike = {
-    x: 0, y: 0,
-    active: false,
-    direction: 1,
-    speed: 2.5,
-    cooldown: 15000,
-    baseY: 0,
-    phase: 0
-};
-
-// The Council Manager
-const council = {
-    active: null,
-    cooldown: 45000, // First appearance at 45s
-    roster: [
-        { id: 'prism', speed: 0.4, depth: 0.6, dialogue: 'DIALOGUE_AMBIENT', size: 80 },
-        { id: 'solon', speed: 0.15, depth: 0.8, dialogue: 'DIALOGUE_FACTS', size: 100 },
-        { id: 'lumen', speed: 0.25, depth: 0.7, dialogue: 'DIALOGUE_WISDOM', size: 70 },
-        { id: 'vertex', speed: 0.3, depth: 0.85, dialogue: 'DIALOGUE_JOKES', size: 60 },
-        { id: 'ripple', speed: 0.35, depth: 0.5, dialogue: 'DIALOGUE_AMBIENT', size: 70 }
-    ],
-    currentMember: null,
-    lifespan: 0,
-    phase: 0,
-    dialogueTimer: 0,
-    isTalking: false
-};
-
-let activeBubbles = [];
-let lilies = [];
-let ripples = [];
-let reeds = [];
-let bubbles = [];
-
-// Helper to get random dialogue line based on member's mapping
-function getRandomDialogueLine(memberData) {
-    const dialogueArray = window[memberData.dialogue];
-    if (!dialogueArray || dialogueArray.length === 0) return ["Council", "..."];
-    
-    const chosenConvo = dialogueArray[Math.floor(Math.random() * dialogueArray.length)];
-    const chosenLine = chosenConvo[Math.floor(Math.random() * chosenConvo.length)];
-    return chosenLine;
-}
-
-function requestTiltPermission() {
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        DeviceOrientationEvent.requestPermission()
-            .then(permissionState => {
-                if (permissionState === 'granted') {
-                    window.addEventListener('deviceorientation', handleOrientation);
-                }
-            })
-            .catch(console.error);
-    } else {
-        window.addEventListener('deviceorientation', handleOrientation);
-    }
-}
-
-function handleOrientation(e) {
-    if (!gameRunning) return;
-    if (performance.now() - lastTouchTime < 1500) return;
-    if (e.gamma === null || e.beta === null) return;
-    
-    tiltX = e.gamma / 45;
-    tiltY = e.beta / 45;
-    tiltX = Math.max(-1, Math.min(1, tiltX));
-    tiltY = Math.max(-1, Math.min(1, tiltY));
-}
-
-if (window.DeviceOrientationEvent) {
-    if (typeof DeviceOrientationEvent.requestPermission !== 'function') {
-        window.addEventListener('deviceorientation', handleOrientation);
-    }
-}
-
-function updateTouchTarget(e) {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    fish.targetX = (e.touches[0].clientX - rect.left) * scaleX;
-    fish.targetY = (e.touches[0].clientY - rect.top) * scaleY;
-}
-
-canvas.addEventListener('touchstart', e => {
-    if (!gameRunning) return;
-    e.preventDefault();
-    lastTouchTime = performance.now();
-    tiltX = 0; tiltY = 0;
-    updateTouchTarget(e);
-}, { passive: false });
-
-canvas.addEventListener('touchmove', e => {
-    if (!gameRunning) return;
-    e.preventDefault();
-    lastTouchTime = performance.now();
-    tiltX = 0; tiltY = 0;
-    updateTouchTarget(e);
-}, { passive: false });
-
-canvas.addEventListener('mousemove', e => {
-    if (!gameRunning) return;
-    tiltX = 0; tiltY = 0;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    fish.targetX = (e.clientX - rect.left) * scaleX;
-    fish.targetY = (e.clientY - rect.top) * scaleY;
+// =====================================================================
+// INPUT HANDLING
+// =====================================================================
+document.getElementById('btnFeed').addEventListener('click', () => {
+    vibe.heat++;
+    vibe.lastTapTime = Date.now();
+    vibe.cooldown = 5.0;
+    vibe.forcedScene = [["Vertex", "Food!"]];
 });
 
-function initGame() {
-    fish.x = canvas.width / 2;
-    fish.y = canvas.height * 0.7;
-    fish.targetX = fish.x;
-    fish.targetY = fish.y;
-    fish.angle = 0;
-    fish.tailAngle = 0;
-    
-    heron.active = false;
-    heron.diving = false;
-    heron.diveSpeed = 0;
-    heron.cooldown = 2000;
+document.getElementById('btnSleep').addEventListener('click', () => {
+    vibe.triggerSleep();
+});
 
-    pike.active = false;
-    pike.cooldown = 15000;
+document.getElementById('btnDim').addEventListener('click', () => {
+    // Toggle dim logic
+});
 
-    council.active = null;
-    council.currentMember = null;
-    council.cooldown = 45000; // Reset timer
-    activeBubbles = [];
+document.getElementById('btnVol').addEventListener('click', (e) => {
+    const state = audio.cycleVolume();
+    e.target.textContent = state === 0 ? "VOL HI" : (state === 1 ? "VOL LO" : "MUTE");
+    e.target.classList.toggle('muted', state === 2);
+});
 
-    lilies = [];
-    ripples = [];
-    bubbles = [];
-    reeds = [];
-    score = 0;
-    time = 0;
-    tiltX = 0;
-    tiltY = 0;
-    trailTimer = 0;
-    initBubbles();
-    initReeds();
-    updateScoreUI();
-    
-    const goScreen = document.getElementById('gameOver');
-    goScreen.classList.remove('active');
-    goScreen.style.display = 'none';
-}
+document.getElementById('btnMenu').addEventListener('click', () => {
+    alert("Ecosystem Menu coming soon!");
+});
 
-function initBubbles() {
-    bubbles = [];
-    for (let i = 0; i < 25; i++) {
-        bubbles.push({
-            x: Math.random() * canvas.width,
-            y: Math.random() * canvas.height,
-            r: Math.random() * 3 + 1,
-            speed: 0.3 + Math.random() * 0.4
-        });
-    }
-}
-
-function initReeds() {
-    reeds = [];
-    for (let i = 0; i < 12; i++) {
-        reeds.push({
-            x: i * (canvas.width / 11),
-            h: 60 + Math.random() * 80,
-            sway: Math.random() * Math.PI * 2
-        });
-    }
-}
-
-function spawnLily() {
-    lilies.push({
-        x: Math.random() * (canvas.width - 60) + 30,
-        y: -40,
-        size: 28,
-        sway: Math.random() * Math.PI * 2
+document.querySelectorAll('.biome-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+        document.querySelectorAll('.biome-btn').forEach(b => b.classList.remove('active'));
+        e.target.classList.add('active');
+        currentBiome = e.target.dataset.biome;
+        audio.playBed(currentBiome);
+        vibe.addBond(1);
     });
+});
+
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    vibe.registerTap();
+    if (vibe.sleepState !== "AWAKE") vibe.wakeUp();
+    
+    // Check if tapped a creature
+    const touch = e.touches[0];
+    for (let c of CREATURES) {
+        const cx = canvas.width * c.x;
+        const cy = canvas.height * c.y;
+        const dist = Math.hypot(touch.clientX - cx, touch.clientY - cy);
+        if (dist < canvas.width * c.scale * 0.8) {
+            audio.playSting(c.name);
+            vibe.forcedScene = [[c.name, "Yes?"]];
+            vibe.cooldown = 5.0;
+            break;
+        }
+    }
+});
+
+// Name popup
+document.getElementById('btnSubmitName').addEventListener('click', () => {
+    const name = document.getElementById('nameInput').value;
+    vibe.setUserName(name);
+    document.getElementById('namePopup').style.display = 'none';
+});
+
+// =====================================================================
+// GAME LOOP & DRAWING
+// =====================================================================
+async function startEngine() {
+    await audio.init();
+    audio.playMusic("normal");
+    audio.playBed(currentBiome);
+    
+    requestAnimationFrame(loop);
+    
+    setTimeout(() => {
+        document.getElementById('namePopup').style.display = 'flex';
+    }, 3000);
 }
 
-function updateScoreUI() {
-    document.getElementById('score').textContent = score;
-    document.getElementById('highscore').textContent = highScore;
+function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.033);
+    lastTime = timestamp;
+    currentTime += dt;
+    scrollX += dt * 100;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(loop);
 }
 
-function updateHeron(deltaTime) {
-    heron.cooldown -= deltaTime;
+function update(dt) {
+    if (titleTimer > 0) titleTimer -= dt;
+    if (milestoneTimer > 0) milestoneTimer -= dt;
 
-    if (!heron.active && heron.cooldown <= 0) {
-        heron.x = Math.random() * canvas.width;
-        heron.y = -60;
-        heron.bodyX = heron.x;
-        heron.active = true;
-        heron.diving = false;
+    // Vibe Engine Update
+    const newScene = vibe.update(dt);
+    if (newScene && speechQueue.length === 0) {
+        queueSpeech(newScene);
     }
 
-    if (heron.active && !heron.diving) {
-        heron.x += (fish.x - heron.x) * 0.02;
-        heron.y = -40 + Math.sin(time / 500) * 10;
-        heron.bodyX += (heron.x - heron.bodyX) * 0.01;
-
-        if (fish.y < canvas.height * 0.4 && Math.random() < (0.008 * deltaTime) / 16) {
-            heron.diving = true;
-            heron.diveSpeed = 1.5;
+    // Stream Speech Queue
+    if (speechQueue.length > 0) {
+        speechTimer += dt;
+        if (speechTimer >= 1.5) {
+            speechTimer = 0;
+            const item = speechQueue.shift();
+            spawnBubble(item[0], item[1]);
         }
     }
 
-    if (heron.diving) {
-        heron.diveSpeed += 0.008 * (deltaTime / 16);
-        const angle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
-        heron.x += Math.cos(angle) * heron.diveSpeed * (deltaTime / 16);
-        heron.y += Math.sin(angle) * heron.diveSpeed * (deltaTime / 16);
-
-        const dist = Math.hypot(fish.x - heron.x, fish.y - heron.y);
-        if (dist < 35) {
-            gameOver();
-            return;
-        }
-
-        if (heron.y > canvas.height + 50 || heron.diveSpeed > 15) {
-            heron.active = false;
-            heron.diving = false;
-            heron.cooldown = 4000 + Math.random() * 3000;
-        }
-    }
-}
-
-function updatePike(deltaTime) {
-    if (!pike.active) {
-        pike.cooldown -= deltaTime;
-        if (pike.cooldown <= 0) {
-            pike.direction = Math.random() > 0.5 ? 1 : -1;
-            pike.x = pike.direction === 1 ? -100 : canvas.width + 100;
-            pike.baseY = canvas.height * 0.5 + Math.random() * (canvas.height * 0.35);
-            pike.y = pike.baseY;
-            pike.active = true;
-            pike.phase = 0;
-        }
-    } else {
-        pike.x += pike.speed * pike.direction;
-        pike.phase += 0.05;
-        pike.y = pike.baseY + Math.sin(pike.phase) * 15;
-
-        if (Math.hypot(fish.x - pike.x, fish.y - pike.y) < 45) {
-            gameOver();
-            return;
-        }
-
-        if ((pike.direction === 1 && pike.x > canvas.width + 100) ||
-            (pike.direction === -1 && pike.x < -100)) {
-            pike.active = false;
-            pike.cooldown = 15000 + Math.random() * 10000;
-        }
-    }
-}
-
-function updateCouncil(deltaTime) {
-    if (!council.active) {
-        council.cooldown -= deltaTime;
-        if (council.cooldown <= 0) {
-            // Pick a random member from the roster
-            council.currentMember = council.roster[Math.floor(Math.random() * council.roster.length)];
-            
-            // Setup their position and state
-            council.direction = Math.random() > 0.5 ? 1 : -1;
-            council.x = council.direction === 1 ? canvas.width * 0.1 : canvas.width * 0.9;
-            council.y = canvas.height * council.currentMember.depth;
-            
-            council.active = true;
-            council.phase = 0;
-            council.lifespan = 90000; // 90 seconds
-            council.dialogueTimer = 2000; 
-            council.isTalking = false;
-            
-            playSting('council');
-        }
-        return;
-    }
-
-    council.phase += deltaTime / 1000;
-    council.lifespan -= deltaTime;
-
-    // Drift movement
-    council.x += council.direction * council.currentMember.speed;
-    council.y += Math.sin(council.phase * 2) * 0.2;
-
-    // Dialogue logic
-    council.dialogueTimer -= deltaTime;
-    if (council.dialogueTimer <= 0 && activeBubbles.length === 0) {
-        const line = getRandomDialogueLine(council.currentMember);
-        activeBubbles.push({
-            speaker: line[0],
-            text: line[1],
-            x: council.x,
-            y: council.y - 40,
-            alpha: 1.0,
-            vy: -0.3
-        });
-        council.isTalking = true;
-        council.dialogueTimer = 8000 + Math.random() * 5000;
-    }
-
-    if (activeBubbles.length === 0) {
-        council.isTalking = false;
-    }
-
-    // Despawn
-    if (council.lifespan <= 0 || 
-        (council.direction === 1 && council.x > canvas.width + 100) ||
-        (council.direction === -1 && council.x < -100)) {
-        council.active = false;
-        council.currentMember = null;
-        council.cooldown = 60000 + Math.random() * 30000; 
-    }
-}
-
-function updateBubbles(deltaTime) {
+    // Update Bubbles
     for (let i = activeBubbles.length - 1; i >= 0; i--) {
         const b = activeBubbles[i];
-        b.y += b.vy;
-        b.alpha -= 0.002;
-        
-        if (council.active) {
-            b.x += (council.x - b.x) * 0.05;
-        }
+        b.age += dt;
+        b.y -= 30 * dt;
+        if (b.age >= b.life) activeBubbles.splice(i, 1);
+    }
 
-        if (b.alpha <= 0) {
-            activeBubbles.splice(i, 1);
-        }
+    // Update UI Text
+    document.getElementById('bondText').textContent = `BOND: ${vibe.bond} - ${vibe.bond < 10 ? "Stranger" : "Friend"}`;
+    document.getElementById('statusText').textContent = vibe.sleepState !== "AWAKE" ? vibe.sleepState : "";
+}
+
+function queueSpeech(scene) {
+    for (let line of scene) {
+        speechQueue.push(line);
     }
 }
 
-function isColliding(a, b, r1, r2) {
-    return Math.hypot(a.x - b.x, a.y - b.y) < r1 + r2;
-}
-
-function update(deltaTime) {
-    if (!gameRunning) return;
-    time += deltaTime;
-
-    if (tiltX !== 0 || tiltY !== 0) {
-        fish.targetX = canvas.width / 2 + tiltX * canvas.width * 0.35;
-        fish.targetY = canvas.height * 0.55 + tiltY * canvas.height * 0.25;
-    }
-    fish.targetY = Math.max(canvas.height * 0.25, Math.min(canvas.height * 0.92, fish.targetY));
-    fish.targetX = Math.max(20, Math.min(canvas.width - 20, fish.targetX));
-
-    const dx = fish.targetX - fish.x;
-    const dy = fish.targetY - fish.y;
-    
-    fish.x += dx * 0.08;
-    fish.y += dy * 0.08;
-    fish.angle = Math.atan2(dy, dx);
-
-    const speed = Math.hypot(dx, dy);
-    if (speed > 1) {
-        fish.tailAngle = Math.sin(time / 100) * 0.5;
-    } else {
-        fish.tailAngle = Math.sin(time / 300) * 0.1;
-    }
-
-    trailTimer += deltaTime;
-    if (speed > 0.5 && trailTimer > 200) {
-        ripples.push({ x: fish.x, y: fish.y, r: 5, alpha: 0.4 });
-        trailTimer = 0;
-    }
-
-    const hungerBar = document.getElementById('hungerBar');
-    const strainBar = document.getElementById('strainBar');
-    const focusBar = document.getElementById('focusBar');
-    if (hungerBar && strainBar && focusBar) {
-        let hungerValue = Math.max(10, 100 - (time / 1000) + (score * 5));
-        hungerBar.style.width = `${Math.min(100, hungerValue)}%`;
-        
-        let strainValue = 15;
-        if (heron.active) strainValue = heron.diving ? 90 : 40;
-        if (pike.active) strainValue = Math.max(strainValue, 60);
-        if (council.active) strainValue = Math.max(strainValue, 20); 
-        
-        strainBar.style.width = `${strainValue}%`;
-
-        let focusValue = 100 - ((fish.y / canvas.height) * 100);
-        focusBar.style.width = `${Math.max(10, focusValue)}%`;
-    }
-
-    if (Math.random() < 0.015) spawnLily();
-
-    for (let i = lilies.length - 1; i >= 0; i--) {
-        const lily = lilies[i];
-        lily.y += 0.6;
-        lily.sway += 0.02;
-        lily.x += Math.sin(lily.sway) * 0.3;
-
-        if (isColliding(fish, lily, 18, lily.size / 2)) {
-            score += 1;
-            lilies.splice(i, 1);
-            ripples.push({ x: lily.x, y: lily.y, r: 5, alpha: 0.8 });
-            updateScoreUI();
-            continue;
-        }
-
-        if (lily.y > canvas.height + 30) lilies.splice(i, 1);
-    }
-
-    for (let i = ripples.length - 1; i >= 0; i--) {
-        ripples[i].r += 1.2;
-        ripples[i].alpha -= 0.015;
-        if (ripples[i].alpha <= 0) ripples.splice(i, 1);
-    }
-
-    bubbles.forEach(b => {
-        b.y -= b.speed;
-        b.x += Math.sin(time / 800 + b.r * 3) * 0.15;
-        if (b.y < -b.r) {
-            b.y = canvas.height + b.r;
-            b.x = Math.random() * canvas.width;
-        }
+function spawnBubble(speaker, text) {
+    const c = CREATURES.find(x => x.name === speaker) || CREATURES[4]; // default Vertex
+    activeBubbles.push({
+        speaker: speaker,
+        text: text,
+        x: canvas.width * c.x,
+        y: canvas.height * c.y - 60,
+        age: 0,
+        life: 6.0
     });
-
-    updateHeron(deltaTime);
-    updatePike(deltaTime);
-    updateCouncil(deltaTime);
-    updateBubbles(deltaTime);
+    audio.playSting(speaker);
 }
 
 function draw() {
-    const sky = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.35);
-    sky.addColorStop(0, '#1e1530');
-    sky.addColorStop(1, '#5b2e4b');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, canvas.width, canvas.height * 0.35);
+    // 1. Draw Background Gradient
+    const palette = BIOME_PALETTES[currentBiome];
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, palette[0]);
+    grad.addColorStop(0.2, palette[1]);
+    grad.addColorStop(0.45, palette[2]);
+    grad.addColorStop(0.7, palette[3]);
+    grad.addColorStop(0.9, palette[4]);
+    grad.addColorStop(1, palette[5]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const houseX = canvas.width * 0.35;
-    const houseY = canvas.height * 0.22;
-    const houseW = 70;
-    const houseH = 45;
+    // 2. Draw Parallax (Simplified)
+    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+    ctx.fillRect(0, canvas.height * 0.8, canvas.width, canvas.height * 0.2);
 
-    ctx.fillStyle = '#120c1a'; 
-    ctx.fillRect(houseX, houseY, houseW, houseH);
+    // 3. Draw Creatures
+    for (let c of CREATURES) {
+        const img = sprites[c.name];
+        if (!img.complete) continue;
 
-    ctx.beginPath();
-    ctx.moveTo(houseX - 10, houseY);
-    ctx.lineTo(houseX + houseW / 2, houseY - 35);
-    ctx.lineTo(houseX + houseW + 10, houseY);
-    ctx.closePath();
-    ctx.fill();
+        const cx = canvas.width * c.x;
+        const cy = canvas.height * c.y + Math.sin(currentTime * 2 + c.x * 10) * 10;
+        
+        // Breath
+        const breath = 1.0 + Math.sin(currentTime * 2.5) * 0.03;
+        const sizeW = canvas.width * c.scale * breath;
+        const sizeH = sizeW * (img.height / img.width);
 
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(houseX + houseW * 0.65, houseY + houseH * 0.25, 14, 14);
-    
-    ctx.fillStyle = 'rgba(255, 209, 102, 0.2)';
-    ctx.fillRect(houseX + houseW * 0.65 - 4, houseY + houseH * 0.25 - 4, 22, 22);
+        // Shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+        ctx.beginPath();
+        ctx.ellipse(cx, canvas.height * 0.9, sizeW * 0.4, sizeH * 0.1, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-    ctx.fillStyle = '#fff3d4';
-    ctx.beginPath();
-    ctx.arc(canvas.width * 0.8, canvas.height * 0.15, 35, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (bgMountains.complete && bgMountains.naturalWidth > 0) {
-        ctx.globalAlpha = 0.6;
-        ctx.drawImage(bgMountains, 0, canvas.height * 0.15, canvas.width, canvas.height * 0.2);
-        ctx.globalAlpha = 1.0;
+        // Draw Sprite
+        ctx.drawImage(img, cx - sizeW / 2, cy - sizeH / 2, sizeW, sizeH);
     }
 
-    const water = ctx.createLinearGradient(0, canvas.height * 0.28, 0, canvas.height);
-    water.addColorStop(0, '#1a2238');
-    water.addColorStop(1, '#080c14');
-    ctx.fillStyle = water;
-    ctx.fillRect(0, canvas.height * 0.28, canvas.width, canvas.height * 0.72);
-
-    if (bgGrass.complete && bgGrass.naturalWidth > 0) {
-        ctx.globalAlpha = 0.8;
-        ctx.drawImage(bgGrass, 0, canvas.height * 0.25, canvas.width, canvas.height * 0.1);
-        ctx.globalAlpha = 1.0;
-    }
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
-    for (let i = 0; i < 8; i++) {
-        const y = canvas.height * 0.3 + Math.sin(time / 600 + i) * 3;
-        ctx.fillRect(0, y, canvas.width, 2);
-    }
-
-    if (council.active) {
-        const beamGrad = ctx.createLinearGradient(council.x, canvas.height * 0.28, council.x, council.y);
-        beamGrad.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
-        beamGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
-        ctx.fillStyle = beamGrad;
-        ctx.beginPath();
-        ctx.moveTo(council.x - 30, canvas.height * 0.28);
-        ctx.lineTo(council.x + 30, canvas.height * 0.28);
-        ctx.lineTo(council.x + 100, council.y + 50);
-        ctx.lineTo(council.x - 100, council.y + 50);
-        ctx.closePath();
-        ctx.fill();
-    }
-
-    reeds.forEach(reed => {
-        const sway = Math.sin(time / 900 + reed.sway) * 4;
-        ctx.strokeStyle = '#121c14'; 
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(reed.x, canvas.height);
-        ctx.quadraticCurveTo(reed.x + sway, canvas.height - reed.h / 2, reed.x + sway * 1.5, canvas.height - reed.h);
-        ctx.stroke();
-    });
-
-    bubbles.forEach(b => {
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
-        ctx.fill();
-    });
-
-    lilies.forEach(lily => {
-        const floatY = lily.y + Math.sin(lily.sway * 2) * 2;
-        ctx.fillStyle = '#1e3d2a'; 
-        ctx.beginPath();
-        ctx.ellipse(lily.x, floatY, lily.size, lily.size * 0.7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ff9a3c';
-        ctx.beginPath();
-        ctx.arc(lily.x, floatY - 5, 6, 0, Math.PI * 2);
-        ctx.fill();
-    });
-
-    ripples.forEach(r => {
-        ctx.strokeStyle = `rgba(255, 255, 255, ${r.alpha})`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-        ctx.stroke();
-    });
-
-    // Fish
-    ctx.save();
-    ctx.translate(fish.x, fish.y);
-    ctx.rotate(fish.angle);
-    
-    ctx.save();
-    ctx.translate(-16, 0); 
-    ctx.rotate(fish.tailAngle);
-    ctx.fillStyle = '#ff9a3c';
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-10, -9, -6, 0);
-    ctx.quadraticCurveTo(-10, 9, 0, 0);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.fillStyle = '#ffd166'; 
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    
-    ctx.fillStyle = '#1c1530'; 
-    ctx.beginPath();
-    ctx.arc(11, -2, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Council Member
-    if (council.active && council.currentMember) {
-        ctx.save();
-        ctx.translate(council.x, council.y);
+    // 4. Draw Bubbles
+    for (let b of activeBubbles) {
+        const alpha = b.age < 0.5 ? b.age * 2 : (b.age > b.life - 1 ? (b.life - b.age) : 1.0);
+        ctx.globalAlpha = alpha;
         
-        if (council.direction === -1) {
-            ctx.scale(-1, 1);
-        }
+        ctx.font = "bold 16px Trebuchet MS";
+        const textW = ctx.measureText(b.text).width;
+        const boxW = textW + 30;
+        const boxH = 50;
 
-        // Squish and Stretch (breathing/talking)
-        const scaleX = 1 + Math.sin(council.phase * 3) * 0.05;
-        const scaleY = 1 + Math.cos(council.phase * 3) * 0.05;
-        ctx.scale(scaleX, scaleY);
-
-        ctx.shadowColor = '#a8b8d0';
-        ctx.shadowBlur = 20;
-
-        const sprite = sprites[council.currentMember.id];
-        if (sprite.complete && sprite.naturalWidth > 0) {
-            const s = council.currentMember.size;
-            ctx.drawImage(sprite, -s/2, -s/2, s, s);
-        } else {
-            ctx.fillStyle = '#a8b8d0';
-            ctx.beginPath();
-            ctx.ellipse(0, 0, 25, 35, 0, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        
-        ctx.restore();
-    }
-
-    // Pike
-    if (pike.active) {
-        ctx.save();
-        ctx.translate(pike.x, pike.y);
-        
-        if (pike.direction === -1) {
-            ctx.scale(-1, 1);
-        }
-
-        ctx.fillStyle = '#1e3d2a'; 
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 50, 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#121c14';
-        ctx.beginPath();
-        ctx.moveTo(-45, 0);
-        ctx.lineTo(-65, -15);
-        ctx.lineTo(-65, 15);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(-10, -12);
-        ctx.lineTo(10, -12);
-        ctx.lineTo(0, -25);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#1e3d2a';
-        ctx.beginPath();
-        ctx.moveTo(30, -10);
-        ctx.lineTo(60, 0);
-        ctx.lineTo(30, 10);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#ffd166';
-        ctx.beginPath();
-        ctx.arc(25, -4, 3, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.fillStyle = '#1c1530';
-        ctx.beginPath();
-        ctx.arc(26, -4, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-    }
-
-    // Heron
-    if (heron.active) {
-        const bodyY = canvas.height * 0.28;
-        
-        ctx.save();
-        ctx.translate(heron.bodyX, bodyY);
-
-        ctx.strokeStyle = '#120c1a';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(-8, 0); ctx.lineTo(-12, -40);
-        ctx.moveTo(8, 0); ctx.lineTo(12, -40);
-        ctx.stroke();
-
-        ctx.fillStyle = '#2a3b52';
-        ctx.beginPath();
-        ctx.ellipse(0, -55, 35, 22, 0, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.fillStyle = '#1c2838';
-        ctx.beginPath();
-        ctx.ellipse(-5, -50, 25, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-
-        const bodyX = heron.bodyX;
-        const bodyBaseY = bodyY - 65;
-        
-        ctx.strokeStyle = '#e0e1dd'; 
-        ctx.lineWidth = 8;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(bodyX, bodyBaseY);
-        
-        const midX = bodyX + (heron.x - bodyX) * 0.5;
-        const midY = bodyBaseY + (heron.y - bodyBaseY) * 0.5;
-        ctx.quadraticCurveTo(midX + 20, midY, heron.x, heron.y);
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(heron.x, heron.y);
-        
-        const headAngle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
-        ctx.rotate(headAngle);
-
-        ctx.fillStyle = '#e0e1dd';
-        ctx.beginPath();
-        ctx.arc(0, 0, 9, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.fillStyle = '#120c1a';
-        ctx.beginPath();
-        ctx.arc(-2, -5, 5, 0, Math.PI);
-        ctx.fill();
-
-        ctx.fillStyle = '#ff9a3c';
-        ctx.beginPath();
-        ctx.moveTo(5, -4);
-        ctx.lineTo(8, 4);
-        ctx.lineTo(38, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#ffd166';
-        ctx.beginPath();
-        ctx.arc(2, -2, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-    }
-
-    // Dialogue Bubbles
-    activeBubbles.forEach(b => {
-        ctx.save();
-        ctx.globalAlpha = b.alpha;
-        
-        ctx.font = 'bold 14px Trebuchet MS';
-        const textWidth = ctx.measureText(`"${b.text}"`).width;
-        const bubbleW = textWidth + 40;
-        const bubbleH = 50;
-        
-        const bx = b.x - bubbleW / 2;
-        const by = b.y - bubbleH;
-
-        // Bubble background
-        ctx.fillStyle = '#1c1530';
-        ctx.strokeStyle = '#ffd166';
+        ctx.fillStyle = "rgba(20, 20, 40, 0.8)";
+        ctx.strokeStyle = SEAT_COLORS[b.speaker] || "#fff";
         ctx.lineWidth = 2;
-        
         ctx.beginPath();
-        ctx.roundRect(bx, by, bubbleW, bubbleH, 10);
+        ctx.roundRect(b.x - boxW / 2, b.y - boxH, boxW, boxH, 10);
         ctx.fill();
         ctx.stroke();
 
-        // Text
-        ctx.fillStyle = '#ffd166';
-        ctx.textAlign = 'center';
-        ctx.fillText(b.speaker, b.x, by + 18);
-        
-        ctx.fillStyle = '#e0e1dd';
-        ctx.font = '12px Trebuchet MS';
-        ctx.fillText(`"${b.text}"`, b.x, by + 36);
+        ctx.fillStyle = SEAT_COLORS[b.speaker] || "#fff";
+        ctx.textAlign = "center";
+        ctx.fillText(b.speaker, b.x, b.y - boxH + 18);
 
-        ctx.restore();
-    });
+        ctx.fillStyle = "#fff";
+        ctx.font = "14px Trebuchet MS";
+        ctx.fillText(`"${b.text}"`, b.x, b.y - boxH + 36);
+        
+        ctx.globalAlpha = 1.0;
+    }
+
+    // 5. Draw Title
+    if (titleTimer > 0) {
+        const alpha = Math.min(1, titleTimer);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "#00ff00";
+        ctx.font = "bold 40px Trebuchet MS";
+        ctx.textAlign = "center";
+        ctx.fillText("WELCOME TO EDENSHORE", canvas.width / 2, canvas.height * 0.6);
+
+        ctx.fillStyle = "#ccc";
+        ctx.font = "20px Trebuchet MS";
+        ctx.fillText("A Neuro-Symbolic Vibe Engine", canvas.width / 2, canvas.height * 0.45);
+
+        ctx.globalAlpha = 1.0;
+    }
 }
 
-// Polyfill for roundRect if not supported
+// Polyfill for roundRect
 if (!CanvasRenderingContext2D.prototype.roundRect) {
     CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
         if (w < 2 * r) r = w / 2;
@@ -869,59 +577,7 @@ if (!CanvasRenderingContext2D.prototype.roundRect) {
     };
 }
 
-function gameLoop(timestamp) {
-    const deltaTime = timestamp - (gameLoop.lastTime || timestamp);
-    gameLoop.lastTime = timestamp;
-    
-    if (gameRunning) {
-        update(deltaTime);
-        draw();
-    }
-    
-    requestAnimationFrame(gameLoop);
-}
-
-async function startGame() {
-    requestTiltPermission();
-    
-    if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        await loadAudio();
-    }
-    
-    if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-    }
-    
-    playBgMusic();
-
-    document.getElementById('startScreen').style.opacity = '0';
-    document.getElementById('startScreen').style.pointerEvents = 'none';
-    document.getElementById('gameUI').style.display = 'flex';
-    gameRunning = true;
-    initGame();
-}
-
-function gameOver() {
-    gameRunning = false;
-    
-    playSting('lumen');
-
-    if (score > highScore) {
-        highScore = score;
-        localStorage.setItem('heronHighScore', highScore.toString());
-    }
-    document.getElementById('finalScore').textContent = score;
-    updateScoreUI();
-    
-    const goScreen = document.getElementById('gameOver');
-    goScreen.style.display = 'flex';
-    setTimeout(() => {
-        goScreen.classList.add('active');
-    }, 50);
-}
-
-document.getElementById('startBtn').addEventListener('click', startGame);
-document.getElementById('restartBtn').addEventListener('click', startGame);
-
-requestAnimationFrame(gameLoop);
+// Start the engine on first interaction to bypass AudioContext suspension
+document.body.addEventListener('click', () => {
+    if (!audio.audioCtx) startEngine();
+}, { once: true });
