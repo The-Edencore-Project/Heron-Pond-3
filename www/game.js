@@ -6,6 +6,15 @@ bgMountains.src = 'assets/images/parallax/mountains.png';
 const bgGrass = new Image();
 bgGrass.src = 'assets/images/parallax/grass.png';
 
+// Audio Setup
+const audio = {
+    bgMusic: new Audio('assets/audio/music/zen_music_relaxing.mp3'),
+    sting: new Audio('assets/audio/stings/lumen_sting.mp3')
+};
+audio.bgMusic.loop = true;
+audio.bgMusic.volume = 0.3;
+audio.sting.volume = 0.8;
+
 function resizeCanvas() {
     const w = Math.min(window.innerWidth, window.innerHeight * 1.778);
     const h = w / 1.778;
@@ -32,8 +41,8 @@ const fish = {
 
 // The Heron (Arrow logic, but attached to a body)
 const heron = {
-    x: 0, y: -100,      // This is the HEAD/ARROW
-    bodyX: 0,           // The standing body X
+    x: 0, y: -100,
+    bodyX: 0,
     active: false,
     diving: false,
     diveSpeed: 0,
@@ -182,23 +191,19 @@ function updateHeron(deltaTime) {
     heron.cooldown -= deltaTime;
 
     if (!heron.active && heron.cooldown <= 0) {
-        // Spawn
         heron.x = Math.random() * canvas.width;
         heron.y = -60;
-        heron.bodyX = heron.x; // Body spawns near the arrow
+        heron.bodyX = heron.x;
         heron.active = true;
         heron.diving = false;
     }
 
     if (heron.active && !heron.diving) {
-        // Track fish (this is the arrow math)
         heron.x += (fish.x - heron.x) * 0.02;
         heron.y = -40 + Math.sin(time / 500) * 10;
         
-        // Body slides slightly towards the arrow to look natural
         heron.bodyX += (heron.x - heron.bodyX) * 0.01;
 
-        // Dive condition
         if (fish.y < canvas.height * 0.4 && Math.random() < (0.008 * deltaTime) / 16) {
             heron.diving = true;
             heron.diveSpeed = 1.5;
@@ -428,13 +433,12 @@ function draw() {
 
     // --- HERON RENDERING (Body + Stretching Neck + Head) ---
     if (heron.active) {
-        // 1. Draw the Standing Body (at bodyX, near the top of the screen)
-        const bodyY = canvas.height * 0.28; // Waterline
+        const bodyY = canvas.height * 0.28;
         
         ctx.save();
         ctx.translate(heron.bodyX, bodyY);
 
-        // Legs (Dark, spindly)
+        // Legs
         ctx.strokeStyle = '#1a1a24';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -442,7 +446,7 @@ function draw() {
         ctx.moveTo(8, 0); ctx.lineTo(12, -40);
         ctx.stroke();
 
-        // Body (Grey-blue teardrop)
+        // Body
         ctx.fillStyle = '#4a5568';
         ctx.beginPath();
         ctx.ellipse(0, -55, 35, 22, 0, 0, Math.PI * 2);
@@ -456,52 +460,46 @@ function draw() {
 
         ctx.restore();
 
-        // 2. Draw the Stretching Neck (From body to the arrow/head)
+        // Neck
         const bodyX = heron.bodyX;
-        const bodyBaseY = bodyY - 65; // Base of the neck
+        const bodyBaseY = bodyY - 65;
         
-        ctx.strokeStyle = '#cbd5e1'; // Light grey neck
+        ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 8;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(bodyX, bodyBaseY);
         
-        // Draw a curved line to the head
         const midX = bodyX + (heron.x - bodyX) * 0.5;
         const midY = bodyBaseY + (heron.y - bodyBaseY) * 0.5;
         ctx.quadraticCurveTo(midX + 20, midY, heron.x, heron.y);
         ctx.stroke();
 
-        // 3. Draw the Head & Beak (The Arrow)
+        // Head
         ctx.save();
         ctx.translate(heron.x, heron.y);
         
-        // Point the head towards the fish
         const headAngle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
         ctx.rotate(headAngle);
 
-        // Head
         ctx.fillStyle = '#f8f9fa';
         ctx.beginPath();
         ctx.arc(0, 0, 9, 0, Math.PI * 2);
         ctx.fill();
         
-        // Dark crest
         ctx.fillStyle = '#1a1a24';
         ctx.beginPath();
         ctx.arc(-2, -5, 5, 0, Math.PI);
         ctx.fill();
 
-        // Beak (Sharp yellow/orange)
         ctx.fillStyle = '#e9c46a';
         ctx.beginPath();
         ctx.moveTo(5, -4);
         ctx.lineTo(8, 4);
-        ctx.lineTo(35, 0); // Sharp tip
+        ctx.lineTo(35, 0);
         ctx.closePath();
         ctx.fill();
 
-        // Beak highlight
         ctx.fillStyle = 'rgba(255,255,255,0.4)';
         ctx.beginPath();
         ctx.moveTo(8, 0);
@@ -510,8 +508,7 @@ function draw() {
         ctx.closePath();
         ctx.fill();
 
-        // Eye
-        ctx.fillStyle = '#facc15'; // Yellow eye
+        ctx.fillStyle = '#facc15';
         ctx.beginPath();
         ctx.arc(2, -2, 2.5, 0, Math.PI * 2);
         ctx.fill();
@@ -538,6 +535,10 @@ function gameLoop(timestamp) {
 
 function startGame() {
     requestTiltPermission();
+    
+    // Start background music on user interaction
+    audio.bgMusic.currentTime = 0;
+    audio.bgMusic.play().catch(e => console.log("Audio play blocked", e));
 
     document.getElementById('startScreen').style.opacity = '0';
     document.getElementById('startScreen').style.pointerEvents = 'none';
@@ -548,6 +549,12 @@ function startGame() {
 
 function gameOver() {
     gameRunning = false;
+    
+    // Stop background music, play sting
+    audio.bgMusic.pause();
+    audio.sting.currentTime = 0;
+    audio.sting.play().catch(e => console.log("Audio play blocked", e));
+
     if (score > highScore) {
         highScore = score;
         localStorage.setItem('heronHighScore', highScore.toString());
