@@ -3,7 +3,7 @@
     padding: 0;
     box-sizing: border-box;
     font-family: Georgia, serif;
-    /* Prevent text selection box and long-press menus */
+    /* Prevent text selection box and long-press menus in APK */
     -webkit-user-select: none;
     -moz-user-select: none;
     -ms-user-select: none;
