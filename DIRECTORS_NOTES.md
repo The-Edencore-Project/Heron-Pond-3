@@ -1,4 +1,4 @@
-# Heron‑Pond‑Game‑3 — DIRECTOR’S NOTES
+# 🐠 Heron‑Pond‑Game‑3 — DIRECTOR’S NOTES
 > **Core Rule:** Preserve the calm, quiet, gentle atmosphere above all else. Nothing loud, nothing rushed. Everything unfolds slowly, softly.
 
 ## 🐢 THE COUNCIL OF CREATURES
