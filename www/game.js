@@ -323,6 +323,37 @@ function draw() {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, canvas.width, canvas.height * 0.35);
 
+    // --- THE HOUSE ---
+    // Placed on the left hills, below the mountains
+    const houseX = canvas.width * 0.15;
+    const houseY = canvas.height * 0.22;
+    const houseW = 60;
+    const houseH = 40;
+
+    // House base
+    ctx.fillStyle = '#1a1423'; // Very dark purple/black
+    ctx.fillRect(houseX, houseY, houseW, houseH);
+
+    // House roof
+    ctx.beginPath();
+    ctx.moveTo(houseX - 10, houseY);
+    ctx.lineTo(houseX + houseW / 2, houseY - 30);
+    ctx.lineTo(houseX + houseW + 10, houseY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing Window
+    const windowX = houseX + houseW * 0.6;
+    const windowY = houseY + houseH * 0.3;
+    const glow = 0.5 + Math.sin(time / 1000) * 0.2; // Slow gentle pulse
+    
+    ctx.fillStyle = `rgba(244, 162, 97, ${glow})`;
+    ctx.shadowColor = '#f4a261';
+    ctx.shadowBlur = 15;
+    ctx.fillRect(windowX, windowY, 12, 12);
+    ctx.shadowBlur = 0; // Reset
+
+    // --- THE MOON ---
     ctx.fillStyle = '#fdf0d5';
     ctx.shadowColor = '#fdf0d5';
     ctx.shadowBlur = 40;
@@ -431,7 +462,7 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
-    // --- HERON RENDERING (Body + Stretching Neck + Head) ---
+    // --- HERON RENDERING ---
     if (heron.active) {
         const bodyY = canvas.height * 0.28;
         
@@ -536,7 +567,6 @@ function gameLoop(timestamp) {
 function startGame() {
     requestTiltPermission();
     
-    // Start background music on user interaction
     audio.bgMusic.currentTime = 0;
     audio.bgMusic.play().catch(e => console.log("Audio play blocked", e));
 
@@ -550,7 +580,6 @@ function startGame() {
 function gameOver() {
     gameRunning = false;
     
-    // Stop background music, play sting
     audio.bgMusic.pause();
     audio.sting.currentTime = 0;
     audio.sting.play().catch(e => console.log("Audio play blocked", e));
