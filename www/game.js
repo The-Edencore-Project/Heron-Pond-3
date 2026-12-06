@@ -84,6 +84,17 @@ const heron = {
     cooldown: 2000
 };
 
+// The Pike
+const pike = {
+    x: 0, y: 0,
+    active: false,
+    direction: 1, // 1 for right, -1 for left
+    speed: 2.5,
+    cooldown: 15000,
+    baseY: 0,
+    phase: 0
+};
+
 let lilies = [];
 let ripples = [];
 let reeds = [];
@@ -166,6 +177,9 @@ function initGame() {
     heron.diving = false;
     heron.diveSpeed = 0;
     heron.cooldown = 2000;
+
+    pike.active = false;
+    pike.cooldown = 15000;
 
     lilies = [];
     ripples = [];
@@ -265,6 +279,38 @@ function updateHeron(deltaTime) {
     }
 }
 
+function updatePike(deltaTime) {
+    if (!pike.active) {
+        pike.cooldown -= deltaTime;
+        if (pike.cooldown <= 0) {
+            // Spawn pike from left or right
+            pike.direction = Math.random() > 0.5 ? 1 : -1;
+            pike.x = pike.direction === 1 ? -100 : canvas.width + 100;
+            pike.baseY = canvas.height * 0.5 + Math.random() * (canvas.height * 0.35);
+            pike.y = pike.baseY;
+            pike.active = true;
+            pike.phase = 0;
+        }
+    } else {
+        pike.x += pike.speed * pike.direction;
+        pike.phase += 0.05;
+        pike.y = pike.baseY + Math.sin(pike.phase) * 15; // Gentle bob
+
+        // Check collision
+        if (Math.hypot(fish.x - pike.x, fish.y - pike.y) < 45) {
+            gameOver();
+            return;
+        }
+
+        // Despawn
+        if ((pike.direction === 1 && pike.x > canvas.width + 100) ||
+            (pike.direction === -1 && pike.x < -100)) {
+            pike.active = false;
+            pike.cooldown = 15000 + Math.random() * 10000; // 15-25 seconds
+        }
+    }
+}
+
 function isColliding(a, b, r1, r2) {
     return Math.hypot(a.x - b.x, a.y - b.y) < r1 + r2;
 }
@@ -307,7 +353,10 @@ function update(deltaTime) {
         let hungerValue = Math.max(10, 100 - (time / 1000) + (score * 5));
         hungerBar.style.width = `${Math.min(100, hungerValue)}%`;
         
-        let strainValue = heron.active ? (heron.diving ? 90 : 40) : 15;
+        let strainValue = 15;
+        if (heron.active) strainValue = heron.diving ? 90 : 40;
+        if (pike.active) strainValue = Math.max(strainValue, 60); // Pike adds strain
+        
         strainBar.style.width = `${strainValue}%`;
 
         let focusValue = 100 - ((fish.y / canvas.height) * 100);
@@ -349,6 +398,7 @@ function update(deltaTime) {
     });
 
     updateHeron(deltaTime);
+    updatePike(deltaTime);
 }
 
 function draw() {
@@ -359,8 +409,8 @@ function draw() {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, canvas.width, canvas.height * 0.35);
 
-    // The House (Nudged to the right to avoid HUD)
-    const houseX = canvas.width * 0.35; 
+    // The House
+    const houseX = canvas.width * 0.35;
     const houseY = canvas.height * 0.22;
     const houseW = 70;
     const houseH = 45;
@@ -480,6 +530,63 @@ function draw() {
     ctx.arc(11, -2, 2.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    // Pike (PFLV Style)
+    if (pike.active) {
+        ctx.save();
+        ctx.translate(pike.x, pike.y);
+        
+        // Face direction of travel
+        if (pike.direction === -1) {
+            ctx.scale(-1, 1);
+        }
+
+        // Pike Body
+        ctx.fillStyle = '#1e3d2a'; // Dark green
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 50, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tail Fin
+        ctx.fillStyle = '#121c14';
+        ctx.beginPath();
+        ctx.moveTo(-45, 0);
+        ctx.lineTo(-65, -15);
+        ctx.lineTo(-65, 15);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dorsal Fin
+        ctx.beginPath();
+        ctx.moveTo(-10, -12);
+        ctx.lineTo(10, -12);
+        ctx.lineTo(0, -25);
+        ctx.closePath();
+        ctx.fill();
+
+        // Snout / Head
+        ctx.fillStyle = '#1e3d2a';
+        ctx.beginPath();
+        ctx.moveTo(30, -10);
+        ctx.lineTo(60, 0);
+        ctx.lineTo(30, 10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glowing Eye
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.arc(25, -4, 3, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Pupil
+        ctx.fillStyle = '#1c1530';
+        ctx.beginPath();
+        ctx.arc(26, -4, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
 
     // Heron (PFLV Style)
     if (heron.active) {
