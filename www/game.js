@@ -352,20 +352,20 @@ function update(deltaTime) {
 }
 
 function draw() {
-    // 1. Flat Twilight Sky (Paradisio Style)
+    // PFLV Style: Flat Twilight Sky
     const sky = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.35);
     sky.addColorStop(0, '#1e1530');
     sky.addColorStop(1, '#5b2e4b');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, canvas.width, canvas.height * 0.35);
 
-    // 2. The House (Flat Silhouette with Golden Window)
-    const houseX = canvas.width * 0.15;
+    // The House (Nudged to the right to avoid HUD)
+    const houseX = canvas.width * 0.35; 
     const houseY = canvas.height * 0.22;
     const houseW = 70;
     const houseH = 45;
 
-    ctx.fillStyle = '#120c1a'; // Pure dark silhouette
+    ctx.fillStyle = '#120c1a'; 
     ctx.fillRect(houseX, houseY, houseW, houseH);
 
     ctx.beginPath();
@@ -383,27 +383,27 @@ function draw() {
     ctx.fillStyle = 'rgba(255, 209, 102, 0.2)';
     ctx.fillRect(houseX + houseW * 0.65 - 4, houseY + houseH * 0.25 - 4, 22, 22);
 
-    // 3. The Moon
+    // The Moon
     ctx.fillStyle = '#fff3d4';
     ctx.beginPath();
     ctx.arc(canvas.width * 0.8, canvas.height * 0.15, 35, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4. Mountains
+    // Mountains
     if (bgMountains.complete && bgMountains.naturalWidth > 0) {
-        ctx.globalAlpha = 0.6; // Flat opacity
+        ctx.globalAlpha = 0.6;
         ctx.drawImage(bgMountains, 0, canvas.height * 0.15, canvas.width, canvas.height * 0.2);
         ctx.globalAlpha = 1.0;
     }
 
-    // 5. Flat Water
+    // Flat Water
     const water = ctx.createLinearGradient(0, canvas.height * 0.28, 0, canvas.height);
     water.addColorStop(0, '#1a2238');
     water.addColorStop(1, '#080c14');
     ctx.fillStyle = water;
     ctx.fillRect(0, canvas.height * 0.28, canvas.width, canvas.height * 0.72);
 
-    // 6. Grass Bank
+    // Grass Bank
     if (bgGrass.complete && bgGrass.naturalWidth > 0) {
         ctx.globalAlpha = 0.8;
         ctx.drawImage(bgGrass, 0, canvas.height * 0.25, canvas.width, canvas.height * 0.1);
@@ -419,7 +419,7 @@ function draw() {
 
     reeds.forEach(reed => {
         const sway = Math.sin(time / 900 + reed.sway) * 4;
-        ctx.strokeStyle = '#121c14'; // Dark silhouette green
+        ctx.strokeStyle = '#121c14'; 
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(reed.x, canvas.height);
@@ -436,11 +436,10 @@ function draw() {
 
     lilies.forEach(lily => {
         const floatY = lily.y + Math.sin(lily.sway * 2) * 2;
-        ctx.fillStyle = '#1e3d2a'; // Flat dark green
+        ctx.fillStyle = '#1e3d2a'; 
         ctx.beginPath();
         ctx.ellipse(lily.x, floatY, lily.size, lily.size * 0.7, 0, 0, Math.PI * 2);
         ctx.fill();
-        // Flat golden flower center
         ctx.fillStyle = '#ff9a3c';
         ctx.beginPath();
         ctx.arc(lily.x, floatY - 5, 6, 0, Math.PI * 2);
@@ -455,7 +454,7 @@ function draw() {
         ctx.stroke();
     });
 
-    // --- FISH RENDERING ---
+    // Fish (PFLV Style)
     ctx.save();
     ctx.translate(fish.x, fish.y);
     ctx.rotate(fish.angle);
@@ -471,26 +470,24 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = '#ffd166'; // Flat yellow body
+    ctx.fillStyle = '#ffd166'; 
     ctx.beginPath();
     ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
     ctx.fill();
     
-    ctx.fillStyle = '#1c1530'; // Dark eye
+    ctx.fillStyle = '#1c1530'; 
     ctx.beginPath();
     ctx.arc(11, -2, 2.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // --- HERON RENDERING ---
+    // Heron (PFLV Style)
     if (heron.active) {
         const bodyY = canvas.height * 0.28;
         
-        // 1. Draw the Standing Body
         ctx.save();
         ctx.translate(heron.bodyX, bodyY);
 
-        // Legs
         ctx.strokeStyle = '#120c1a';
         ctx.lineWidth = 5;
         ctx.beginPath();
@@ -498,13 +495,11 @@ function draw() {
         ctx.moveTo(8, 0); ctx.lineTo(12, -40);
         ctx.stroke();
 
-        // Body (Solid silhouette blue-grey)
         ctx.fillStyle = '#2a3b52';
         ctx.beginPath();
         ctx.ellipse(0, -55, 35, 22, 0, 0, Math.PI * 2);
         ctx.fill();
         
-        // Wing Detail (Darker flat shape)
         ctx.fillStyle = '#1c2838';
         ctx.beginPath();
         ctx.ellipse(-5, -50, 25, 15, 0, 0, Math.PI * 2);
@@ -512,11 +507,10 @@ function draw() {
 
         ctx.restore();
 
-        // 2. Draw the Stretching Neck
         const bodyX = heron.bodyX;
         const bodyBaseY = bodyY - 65;
         
-        ctx.strokeStyle = '#e0e1dd'; // Flat light grey
+        ctx.strokeStyle = '#e0e1dd'; 
         ctx.lineWidth = 8;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -527,26 +521,22 @@ function draw() {
         ctx.quadraticCurveTo(midX + 20, midY, heron.x, heron.y);
         ctx.stroke();
 
-        // 3. Draw the Head & Beak
         ctx.save();
         ctx.translate(heron.x, heron.y);
         
         const headAngle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
         ctx.rotate(headAngle);
 
-        // Head
         ctx.fillStyle = '#e0e1dd';
         ctx.beginPath();
         ctx.arc(0, 0, 9, 0, Math.PI * 2);
         ctx.fill();
         
-        // Dark crest
         ctx.fillStyle = '#120c1a';
         ctx.beginPath();
         ctx.arc(-2, -5, 5, 0, Math.PI);
         ctx.fill();
 
-        // Beak (Sharp flat gold)
         ctx.fillStyle = '#ff9a3c';
         ctx.beginPath();
         ctx.moveTo(5, -4);
@@ -555,7 +545,6 @@ function draw() {
         ctx.closePath();
         ctx.fill();
 
-        // Eye (Solid gold)
         ctx.fillStyle = '#ffd166';
         ctx.beginPath();
         ctx.arc(2, -2, 2.5, 0, Math.PI * 2);
