@@ -6,7 +6,7 @@ bgMountains.src = './assets/images/parallax/mountains.png';
 const bgGrass = new Image();
 bgGrass.src = './assets/images/parallax/grass.png';
 
-// Web Audio API Setup (Bulletproof for Capacitor APK)
+// Web Audio API Setup
 let audioCtx = null;
 let bgMusicBuffer = null;
 let stingBuffer = null;
@@ -28,41 +28,26 @@ async function loadAudio() {
 
 function playBgMusic() {
     if (!audioCtx || !bgMusicBuffer) return;
-    
-    if (bgMusicSource) {
-        bgMusicSource.stop();
-        bgMusicSource.disconnect();
-    }
-
+    if (bgMusicSource) { bgMusicSource.stop(); bgMusicSource.disconnect(); }
     bgMusicSource = audioCtx.createBufferSource();
     bgMusicSource.buffer = bgMusicBuffer;
     bgMusicSource.loop = true; 
-    
     const musicGainNode = audioCtx.createGain();
     musicGainNode.gain.value = 0.3; 
-    
     bgMusicSource.connect(musicGainNode);
     musicGainNode.connect(audioCtx.destination);
-    
     bgMusicSource.start(0);
 }
 
 function playSting() {
     if (!audioCtx || !stingBuffer) return;
-    
-    if (bgMusicSource) {
-        bgMusicSource.stop();
-    }
-
+    if (bgMusicSource) bgMusicSource.stop();
     const stingSource = audioCtx.createBufferSource();
     stingSource.buffer = stingBuffer;
-    
     const stingGain = audioCtx.createGain();
     stingGain.gain.value = 0.8;
-    
     stingSource.connect(stingGain);
     stingGain.connect(audioCtx.destination);
-    
     stingSource.start(0);
 }
 
@@ -367,65 +352,66 @@ function update(deltaTime) {
 }
 
 function draw() {
+    // 1. Flat Twilight Sky (Paradisio Style)
     const sky = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.35);
-    sky.addColorStop(0, '#2a1b38');
-    sky.addColorStop(1, '#6c3b59');
+    sky.addColorStop(0, '#1e1530');
+    sky.addColorStop(1, '#5b2e4b');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, canvas.width, canvas.height * 0.35);
 
+    // 2. The House (Flat Silhouette with Golden Window)
     const houseX = canvas.width * 0.15;
     const houseY = canvas.height * 0.22;
-    const houseW = 60;
-    const houseH = 40;
+    const houseW = 70;
+    const houseH = 45;
 
-    ctx.fillStyle = '#1a1423';
+    ctx.fillStyle = '#120c1a'; // Pure dark silhouette
     ctx.fillRect(houseX, houseY, houseW, houseH);
 
     ctx.beginPath();
     ctx.moveTo(houseX - 10, houseY);
-    ctx.lineTo(houseX + houseW / 2, houseY - 30);
+    ctx.lineTo(houseX + houseW / 2, houseY - 35);
     ctx.lineTo(houseX + houseW + 10, houseY);
     ctx.closePath();
     ctx.fill();
 
-    const windowX = houseX + houseW * 0.6;
-    const windowY = houseY + houseH * 0.3;
-    const glow = 0.5 + Math.sin(time / 1000) * 0.2; 
+    // Golden Window
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(houseX + houseW * 0.65, houseY + houseH * 0.25, 14, 14);
     
-    ctx.fillStyle = `rgba(244, 162, 97, ${glow})`;
-    ctx.shadowColor = '#f4a261';
-    ctx.shadowBlur = 15;
-    ctx.fillRect(windowX, windowY, 12, 12);
-    ctx.shadowBlur = 0; 
+    // Window Glow
+    ctx.fillStyle = 'rgba(255, 209, 102, 0.2)';
+    ctx.fillRect(houseX + houseW * 0.65 - 4, houseY + houseH * 0.25 - 4, 22, 22);
 
-    ctx.fillStyle = '#fdf0d5';
-    ctx.shadowColor = '#fdf0d5';
-    ctx.shadowBlur = 40;
+    // 3. The Moon
+    ctx.fillStyle = '#fff3d4';
     ctx.beginPath();
-    ctx.arc(canvas.width * 0.8, canvas.height * 0.15, 30, 0, Math.PI * 2);
+    ctx.arc(canvas.width * 0.8, canvas.height * 0.15, 35, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
 
+    // 4. Mountains
     if (bgMountains.complete && bgMountains.naturalWidth > 0) {
-        ctx.globalAlpha = 0.4;
+        ctx.globalAlpha = 0.6; // Flat opacity
         ctx.drawImage(bgMountains, 0, canvas.height * 0.15, canvas.width, canvas.height * 0.2);
         ctx.globalAlpha = 1.0;
     }
 
+    // 5. Flat Water
     const water = ctx.createLinearGradient(0, canvas.height * 0.28, 0, canvas.height);
-    water.addColorStop(0, '#232c4a');
-    water.addColorStop(0.5, '#141a2e');
-    water.addColorStop(1, '#0a0d17');
+    water.addColorStop(0, '#1a2238');
+    water.addColorStop(1, '#080c14');
     ctx.fillStyle = water;
     ctx.fillRect(0, canvas.height * 0.28, canvas.width, canvas.height * 0.72);
 
+    // 6. Grass Bank
     if (bgGrass.complete && bgGrass.naturalWidth > 0) {
-        ctx.globalAlpha = 0.5;
+        ctx.globalAlpha = 0.8;
         ctx.drawImage(bgGrass, 0, canvas.height * 0.25, canvas.width, canvas.height * 0.1);
         ctx.globalAlpha = 1.0;
     }
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
+    // Light rays
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
     for (let i = 0; i < 8; i++) {
         const y = canvas.height * 0.3 + Math.sin(time / 600 + i) * 3;
         ctx.fillRect(0, y, canvas.width, 2);
@@ -433,8 +419,8 @@ function draw() {
 
     reeds.forEach(reed => {
         const sway = Math.sin(time / 900 + reed.sway) * 4;
-        ctx.strokeStyle = '#1b3b2b';
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#121c14'; // Dark silhouette green
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(reed.x, canvas.height);
         ctx.quadraticCurveTo(reed.x + sway, canvas.height - reed.h / 2, reed.x + sway * 1.5, canvas.height - reed.h);
@@ -444,23 +430,20 @@ function draw() {
     bubbles.forEach(b => {
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
         ctx.fill();
     });
 
     lilies.forEach(lily => {
         const floatY = lily.y + Math.sin(lily.sway * 2) * 2;
-        ctx.fillStyle = '#2d6a4f';
+        ctx.fillStyle = '#1e3d2a'; // Flat dark green
         ctx.beginPath();
         ctx.ellipse(lily.x, floatY, lily.size, lily.size * 0.7, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#e9c46a';
+        // Flat golden flower center
+        ctx.fillStyle = '#ff9a3c';
         ctx.beginPath();
         ctx.arc(lily.x, floatY - 5, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#f4a261';
-        ctx.beginPath();
-        ctx.arc(lily.x, floatY - 5, 3, 0, Math.PI * 2);
         ctx.fill();
     });
 
@@ -472,6 +455,7 @@ function draw() {
         ctx.stroke();
     });
 
+    // --- FISH RENDERING ---
     ctx.save();
     ctx.translate(fish.x, fish.y);
     ctx.rotate(fish.angle);
@@ -479,7 +463,7 @@ function draw() {
     ctx.save();
     ctx.translate(-16, 0); 
     ctx.rotate(fish.tailAngle);
-    ctx.fillStyle = '#ffa902';
+    ctx.fillStyle = '#ff9a3c';
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.quadraticCurveTo(-10, -9, -6, 0);
@@ -487,53 +471,52 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
-    const bodyGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
-    bodyGrad.addColorStop(0, '#ffd700');
-    bodyGrad.addColorStop(1, '#f77f00');
-    ctx.fillStyle = bodyGrad;
+    ctx.fillStyle = '#ffd166'; // Flat yellow body
     ctx.beginPath();
     ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
     ctx.fill();
     
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = '#1c1530'; // Dark eye
     ctx.beginPath();
     ctx.arc(11, -2, 2.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(12, -3, 1, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
 
+    // --- HERON RENDERING ---
     if (heron.active) {
         const bodyY = canvas.height * 0.28;
         
+        // 1. Draw the Standing Body
         ctx.save();
         ctx.translate(heron.bodyX, bodyY);
 
-        ctx.strokeStyle = '#1a1a24';
-        ctx.lineWidth = 4;
+        // Legs
+        ctx.strokeStyle = '#120c1a';
+        ctx.lineWidth = 5;
         ctx.beginPath();
         ctx.moveTo(-8, 0); ctx.lineTo(-12, -40);
         ctx.moveTo(8, 0); ctx.lineTo(12, -40);
         ctx.stroke();
 
-        ctx.fillStyle = '#4a5568';
+        // Body (Solid silhouette blue-grey)
+        ctx.fillStyle = '#2a3b52';
         ctx.beginPath();
         ctx.ellipse(0, -55, 35, 22, 0, 0, Math.PI * 2);
         ctx.fill();
         
-        ctx.fillStyle = '#2d3748';
+        // Wing Detail (Darker flat shape)
+        ctx.fillStyle = '#1c2838';
         ctx.beginPath();
         ctx.ellipse(-5, -50, 25, 15, 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
 
+        // 2. Draw the Stretching Neck
         const bodyX = heron.bodyX;
         const bodyBaseY = bodyY - 65;
         
-        ctx.strokeStyle = '#cbd5e1';
+        ctx.strokeStyle = '#e0e1dd'; // Flat light grey
         ctx.lineWidth = 8;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -544,45 +527,38 @@ function draw() {
         ctx.quadraticCurveTo(midX + 20, midY, heron.x, heron.y);
         ctx.stroke();
 
+        // 3. Draw the Head & Beak
         ctx.save();
         ctx.translate(heron.x, heron.y);
         
         const headAngle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
         ctx.rotate(headAngle);
 
-        ctx.fillStyle = '#f8f9fa';
+        // Head
+        ctx.fillStyle = '#e0e1dd';
         ctx.beginPath();
         ctx.arc(0, 0, 9, 0, Math.PI * 2);
         ctx.fill();
         
-        ctx.fillStyle = '#1a1a24';
+        // Dark crest
+        ctx.fillStyle = '#120c1a';
         ctx.beginPath();
         ctx.arc(-2, -5, 5, 0, Math.PI);
         ctx.fill();
 
-        ctx.fillStyle = '#e9c46a';
+        // Beak (Sharp flat gold)
+        ctx.fillStyle = '#ff9a3c';
         ctx.beginPath();
         ctx.moveTo(5, -4);
         ctx.lineTo(8, 4);
-        ctx.lineTo(35, 0);
+        ctx.lineTo(38, 0);
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = 'rgba(255,255,255,0.4)';
-        ctx.beginPath();
-        ctx.moveTo(8, 0);
-        ctx.lineTo(33, 0);
-        ctx.lineTo(8, 2);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#facc15';
+        // Eye (Solid gold)
+        ctx.fillStyle = '#ffd166';
         ctx.beginPath();
         ctx.arc(2, -2, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#000';
-        ctx.beginPath();
-        ctx.arc(3, -2, 1, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
