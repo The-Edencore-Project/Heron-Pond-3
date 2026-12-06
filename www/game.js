@@ -51,7 +51,9 @@ const stalkerHeron = {
     cooldown: 8000,
     headX: 0,
     headY: 0,
-    targetHeadY: 0
+    targetHeadY: 0,
+    beakTipX: 0,
+    beakTipY: 0
 };
 
 let lilies = [];
@@ -246,7 +248,7 @@ function updateHeron(deltaTime) {
             stalkerHeron.x = stalkerHeron.side === 'left' ? canvas.width * 0.15 : canvas.width * 0.85;
             stalkerHeron.y = canvas.height * 0.28; // Waterline
             stalkerHeron.state = 'stalking';
-            stalkerHeron.stateTimer = 3000; // Stalk for 3s before first strike
+            stalkerHeron.stateTimer = 6000 + Math.random() * 3000; // Stalk for 6-9 seconds
             stalkerHeron.strikesLeft = 3;
         }
         return;
@@ -254,39 +256,42 @@ function updateHeron(deltaTime) {
 
     stalkerHeron.stateTimer -= deltaTime;
 
-    // Track the fish's X position with a bit of lag
+    // Track the fish's X position
     stalkerHeron.headX = stalkerHeron.x + (fish.x - stalkerHeron.x) * 0.05;
-    // Default hover height
+    
     if (stalkerHeron.state === 'stalking' || stalkerHeron.state === 'recovering') {
-        stalkerHeron.targetHeadY = stalkerHeron.y - 40 + Math.sin(time / 600) * 5;
+        // Idle hover with a slight sway
+        stalkerHeron.targetHeadY = stalkerHeron.y - 60 + Math.sin(time / 600) * 5;
     }
 
     if (stalkerHeron.state === 'stalking') {
-        // Check if player is in the danger zone (near the surface on its side)
         const isOnMySide = stalkerHeron.side === 'left' ? (fish.x < canvas.width * 0.4) : (fish.x > canvas.width * 0.6);
         const isShallow = fish.y < canvas.height * 0.5;
 
+        // Strike if time runs out OR if the player is directly underneath it
         if (stalkerHeron.stateTimer <= 0 || (isOnMySide && isShallow)) {
             stalkerHeron.state = 'warning';
-            stalkerHeron.stateTimer = 400; // 400ms warning telegraph
+            stalkerHeron.stateTimer = 600; // 600ms warning telegraph
         }
     } 
     else if (stalkerHeron.state === 'warning') {
-        // Lean down slightly as a telegraph
-        stalkerHeron.targetHeadY = stalkerHeron.y - 20;
+        // Lean down slightly
+        stalkerHeron.targetHeadY = stalkerHeron.y - 30;
         
         if (stalkerHeron.stateTimer <= 0) {
             stalkerHeron.state = 'striking';
-            stalkerHeron.stateTimer = 200; // Strike takes 200ms
+            stalkerHeron.stateTimer = 300; // Hold strike for 300ms
         }
     }
     else if (stalkerHeron.state === 'striking') {
         // Plunge down fast
-        stalkerHeron.targetHeadY = canvas.height * 0.7;
+        stalkerHeron.targetHeadY = canvas.height * 0.8;
         
-        // Collision check during strike
-        const hitBox = { x: stalkerHeron.headX, y: stalkerHeron.headY };
-        if (Math.hypot(fish.x - hitBox.x, fish.y - hitBox.y) < 25) {
+        // The collision hitbox is at the tip of the beak
+        // The beak extends about 30px down from the head center when striking
+        const hitBox = { x: stalkerHeron.headX, y: stalkerHeron.headY + 20 };
+        
+        if (Math.hypot(fish.x - hitBox.x, fish.y - hitBox.y) < 35) {
             gameOver();
             return;
         }
@@ -298,23 +303,22 @@ function updateHeron(deltaTime) {
         }
     }
     else if (stalkerHeron.state === 'recovering') {
-        // Pull head back up to normal hover height
-        stalkerHeron.targetHeadY = stalkerHeron.y - 40;
+        stalkerHeron.targetHeadY = stalkerHeron.y - 60;
 
         if (stalkerHeron.stateTimer <= 0) {
             if (stalkerHeron.strikesLeft > 0) {
                 // Pause, then stalk again
                 stalkerHeron.state = 'stalking';
-                stalkerHeron.stateTimer = 2000 + Math.random() * 2000; 
+                stalkerHeron.stateTimer = 4000 + Math.random() * 2000; // Wait 4-6s before next strike
             } else {
                 // Out of strikes, despawn
                 stalkerHeron.active = false;
-                stalkerHeron.cooldown = 12000 + Math.random() * 5000; 
+                stalkerHeron.cooldown = 15000 + Math.random() * 5000; 
             }
         }
     }
 
-    // Smoothly interpolate head towards target
+    // Smoothly interpolate head
     if (stalkerHeron.state !== 'striking') {
         stalkerHeron.headY += (stalkerHeron.targetHeadY - stalkerHeron.headY) * 0.1;
     } else {
@@ -366,7 +370,7 @@ function update(deltaTime) {
         
         let strainValue = 15;
         if (heron.active) strainValue = heron.diving ? 90 : 40;
-        if (stalkerHeron.active) strainValue = stalkerHeron.state === 'striking' ? 90 : 60;
+        if (stalkerHeron.active) strainValue = stalkerHeron.state === 'striking' ? 95 : 65;
         strainBar.style.width = `${strainValue}%`;
 
         let focusValue = 100 - ((fish.y / canvas.height) * 100);
@@ -450,11 +454,11 @@ function draw() {
         ctx.fillRect(0, y, canvas.width, 2);
     }
 
-    // Danger Shadow for Stalking Heron
+    // Danger Shadow
     if (stalkerHeron.active && (stalkerHeron.state === 'stalking' || stalkerHeron.state === 'warning')) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
         ctx.beginPath();
-        ctx.ellipse(stalkerHeron.headX, canvas.height * 0.4, 40, 20, 0, 0, Math.PI * 2);
+        ctx.ellipse(stalkerHeron.headX, canvas.height * 0.4, 45, 25, 0, 0, Math.PI * 2);
         ctx.fill();
     }
 
@@ -585,7 +589,7 @@ function draw() {
         ctx.restore();
     }
 
-    // --- STALKING HERON (Phase 2) ---
+    // --- STALKING HERON (Great Blue Heron Style) ---
     if (stalkerHeron.active) {
         ctx.save();
         ctx.translate(stalkerHeron.x, stalkerHeron.y);
@@ -593,34 +597,39 @@ function draw() {
             ctx.scale(-1, 1);
         }
 
-        // Legs
-        ctx.strokeStyle = '#dee2e6';
-        ctx.lineWidth = 4;
+        // Legs (Dark and spindly)
+        ctx.strokeStyle = '#2a1b38';
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(-5, -40);
-        ctx.moveTo(10, 0);
-        ctx.lineTo(15, -40);
+        ctx.moveTo(-5, 0); ctx.lineTo(-10, -45);
+        ctx.moveTo(10, 0); ctx.lineTo(15, -45);
         ctx.stroke();
 
-        // Body
-        ctx.fillStyle = '#d1d5db';
+        // Body (Grey-blue teardrop)
+        ctx.fillStyle = '#a3b18a';
         ctx.beginPath();
-        ctx.ellipse(5, -60, 25, 15, 0, 0, Math.PI * 2);
+        ctx.ellipse(5, -65, 28, 18, -0.2, 0, Math.PI * 2);
         ctx.fill();
 
-        // Neck & Head
-        ctx.strokeStyle = '#dee2e6';
-        ctx.lineWidth = 8;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(15, -70);
-        
+        // Neck & Head Tracking
         let neckTargetX = stalkerHeron.headX - stalkerHeron.x;
         let neckTargetY = (stalkerHeron.headY - stalkerHeron.y);
         if (stalkerHeron.side === 'right') neckTargetX = -neckTargetX;
+
+        // Neck (S-curve when stalking, straight when striking)
+        ctx.strokeStyle = '#f8f9fa'; // White neck
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(10, -75); // Base of neck
         
-        ctx.quadraticCurveTo(25, -100, neckTargetX, neckTargetY);
+        if (stalkerHeron.state === 'striking') {
+            // Straight line down
+            ctx.lineTo(neckTargetX, neckTargetY);
+        } else {
+            // S-Curve
+            ctx.bezierCurveTo(25, -110, neckTargetX - 15, neckTargetY + 20, neckTargetX, neckTargetY);
+        }
         ctx.stroke();
 
         // Head
@@ -629,12 +638,26 @@ function draw() {
         ctx.arc(neckTargetX, neckTargetY, 8, 0, Math.PI * 2);
         ctx.fill();
         
-        // Beak
-        ctx.fillStyle = '#e07a5f';
+        // Dark crest
+        ctx.fillStyle = '#2a1b38';
         ctx.beginPath();
-        ctx.moveTo(neckTargetX + 6, neckTargetY - 2);
-        ctx.lineTo(neckTargetX + 20, neckTargetY + 30); 
-        ctx.lineTo(neckTargetX + 2, neckTargetY + 2);
+        ctx.arc(neckTargetX - 2, neckTargetY - 4, 4, 0, Math.PI);
+        ctx.fill();
+
+        // Spear Beak (Long, sharp, pointed down when striking)
+        ctx.fillStyle = '#e9c46a';
+        ctx.beginPath();
+        if (stalkerHeron.state === 'striking') {
+            // Pointing straight down
+            ctx.moveTo(neckTargetX - 2, neckTargetY);
+            ctx.lineTo(neckTargetX + 4, neckTargetY);
+            ctx.lineTo(neckTargetX + 1, neckTargetY + 35); // Sharp tip
+        } else {
+            // Pointing forward/slightly down
+            ctx.moveTo(neckTargetX + 6, neckTargetY - 3);
+            ctx.lineTo(neckTargetX + 8, neckTargetY + 3);
+            ctx.lineTo(neckTargetX + 30, neckTargetY + 10); // Sharp tip
+        }
         ctx.closePath();
         ctx.fill();
 
@@ -643,6 +666,14 @@ function draw() {
         ctx.beginPath();
         ctx.arc(neckTargetX + 2, neckTargetY - 2, 1.5, 0, Math.PI * 2);
         ctx.fill();
+
+        // Splash effect if striking
+        if (stalkerHeron.state === 'striking' && stalkerHeron.headY > canvas.height * 0.28) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.beginPath();
+            ctx.arc(neckTargetX, canvas.height * 0.28 - stalkerHeron.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+        }
 
         ctx.restore();
     }
