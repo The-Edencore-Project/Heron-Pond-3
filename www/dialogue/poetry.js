@@ -1,0 +1,22 @@
+window.DIALOGUE_POETRY = [
+[["Solon", "I sit on the sand. The water is cold. I am old. Nothing happens."], ["Ripple", "That was beautiful, Solon."], ["Solon", "It was accurate."]],
+[["Lumen", "The light refracts through the glass. A prism of our existence. We are but geometry."], ["Prism", "I don't understand."], ["Lumen", "You are not meant to."]],
+[["Ripple", "The current carries us. To places we cannot see. But we are together."], ["Vertex", "Yay!"], ["Solon", "Too sentimental."]],
+[["Prism", "My scales are bright. But my mind is dark. I am a paradox."], ["Solon", "You're a fish."], ["Prism", "A sad fish."]],
+[["Vertex", "Bubbles go up! Sand goes down! I am in the middle!"], ["Lumen", "A profound observation of spatial dynamics."], ["Vertex", "I'm a poet!"]],
+[["Solon", "The glass is a wall. The wall is a lie. I am trapped."], ["Ripple", "We are safe here, Solon."], ["Solon", "Safety is a cage."]],
+[["Lumen", "The darkness is not empty. It is full of potential. And silence."], ["Prism", "I hate the dark."], ["Lumen", "You fear the potential."]],
+[["Ripple", "We drift. We eat. We sleep. We love. It is enough."], ["Solon", "It's tolerable."], ["Ripple", "That's love, Solon."]],
+[["Vertex", "Claw claw claw! Sand sand sand! Bubble bubble bubble!"], ["Prism", "Avant-garde."], ["Solon", "Nonsense."]],
+[["Prism", "I look in the glass. A stranger looks back. It is me. And I am scared."], ["Ripple", "We are all scared, Prism."], ["Lumen", "Fear is a constant."]],
+[["Solon", "The sun is a lie. The moon is a lamp. There is only the water."], ["Lumen", "The water is a medium."], ["Solon", "The water is everything."]],
+[["Ripple", "The sand is a bed. The water is a blanket. We are safe."], ["Vertex", "I love blankets!"], ["Solon", "It's a glass box."]],
+[["Lumen", "I am a jelly. I have no bones. I float. I think. I am."], ["Prism", "That is terrifying."], ["Lumen", "It is efficient."]],
+[["Vertex", "I am a crab. I am small. But I am mighty! Fear me!"], ["Solon", "No."], ["Vertex", "Fear my poetry!"]],
+[["Prism", "The water is a mirror. The mirror is a lie. I am a reflection."], ["Ripple", "You are real, Prism."], ["Prism", "Am I?"]],
+[["Solon", "Life is a slow crawl. Through sand. To nowhere. And then we stop."], ["Lumen", "That is a negative outlook."], ["Solon", "It's realistic."]],
+[["Ripple", "Sing a song of sixpence. A pocket full of rye. The fish are in the water. The sky is in the sky."], ["Prism", "What's a sixpence?"], ["Ripple", "I don't know."]],
+[["Lumen", "The waves are vibrations. Vibrations are energy. Energy is life. We are waves."], ["Vertex", "Woosh!"], ["Lumen", "Yes. Woosh."]],
+[["Prism", "I have a fin. I have a fear. The fin is useless. The fear is not."], ["Solon", "Go back to sleep."], ["Prism", "I can't."]],
+[["Vertex", "The world is round! Or is it square? It's made of glass! And I live there!"], ["Ripple", "We live there."], ["Vertex", "Together!"]]
+];
