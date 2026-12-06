@@ -1,7 +1,6 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
-// Load Parallax Images
 const bgMountains = new Image();
 bgMountains.src = 'assets/images/parallax/mountains.png';
 const bgGrass = new Image();
@@ -22,11 +21,13 @@ let highScore = parseInt(localStorage.getItem('heronHighScore') || '0', 10);
 let time = 0;
 let tiltX = 0, tiltY = 0;
 let lastTouchTime = 0;
+let trailTimer = 0;
 
 const fish = {
     x: 0, y: 0, w: 36, h: 24,
     targetX: 0, targetY: 0,
-    angle: 0
+    angle: 0,
+    tailAngle: 0
 };
 
 const heron = {
@@ -42,18 +43,38 @@ let ripples = [];
 let reeds = [];
 let bubbles = [];
 
-if (window.DeviceOrientationEvent) {
-    window.addEventListener('deviceorientation', e => {
-        if (!gameRunning) return;
-        if (performance.now() - lastTouchTime < 1500) return;
-        tiltX = e.gamma / 45;
-        tiltY = e.beta / 45;
-        tiltX = Math.max(-1, Math.min(1, tiltX));
-        tiltY = Math.max(-1, Math.min(1, tiltY));
-    });
+function requestTiltPermission() {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission()
+            .then(permissionState => {
+                if (permissionState === 'granted') {
+                    window.addEventListener('deviceorientation', handleOrientation);
+                }
+            })
+            .catch(console.error);
+    } else {
+        window.addEventListener('deviceorientation', handleOrientation);
+    }
 }
 
-// --- TOUCH MAPPING FIX ---
+function handleOrientation(e) {
+    if (!gameRunning) return;
+    if (performance.now() - lastTouchTime < 1500) return;
+    if (e.gamma === null || e.beta === null) return;
+    
+    tiltX = e.gamma / 45;
+    tiltY = e.beta / 45;
+    tiltX = Math.max(-1, Math.min(1, tiltX));
+    tiltY = Math.max(-1, Math.min(1, tiltY));
+}
+
+if (window.DeviceOrientationEvent) {
+    // For Android and older iOS, it just works. For newer iOS, permission is requested on START.
+    if (typeof DeviceOrientationEvent.requestPermission !== 'function') {
+        window.addEventListener('deviceorientation', handleOrientation);
+    }
+}
+
 function updateTouchTarget(e) {
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -97,6 +118,7 @@ function initGame() {
     fish.targetX = fish.x;
     fish.targetY = fish.y;
     fish.angle = 0;
+    fish.tailAngle = 0;
     heron.active = false;
     heron.diving = false;
     heron.diveSpeed = 0;
@@ -109,9 +131,15 @@ function initGame() {
     time = 0;
     tiltX = 0;
     tiltY = 0;
+    trailTimer = 0;
     initBubbles();
     initReeds();
     updateScoreUI();
+    
+    // Ensure game over screen fades out
+    const goScreen = document.getElementById('gameOver');
+    goScreen.classList.remove('active');
+    goScreen.style.display = 'none';
 }
 
 function initBubbles() {
@@ -183,7 +211,6 @@ function updateHeron(deltaTime) {
             return;
         }
 
-        // Dive timeout safety (if it aims upward and misses)
         if (heron.y > canvas.height + 50 || heron.diveSpeed > 15) {
             heron.active = false;
             heron.diving = false;
@@ -209,24 +236,36 @@ function update(deltaTime) {
 
     const dx = fish.targetX - fish.x;
     const dy = fish.targetY - fish.y;
+    
+    // Smooth movement
     fish.x += dx * 0.08;
     fish.y += dy * 0.08;
     fish.angle = Math.atan2(dy, dx);
 
-    // --- UI Dressing: Subtle bar animations ---
+    // Tail wiggles based on movement speed and time
+    const speed = Math.hypot(dx, dy);
+    if (speed > 1) {
+        fish.tailAngle = Math.sin(time / 100) * 0.5;
+    } else {
+        fish.tailAngle = Math.sin(time / 300) * 0.1; // slow idle wiggle
+    }
+
+    // Ripple trail
+    trailTimer += deltaTime;
+    if (speed > 0.5 && trailTimer > 200) {
+        ripples.push({ x: fish.x, y: fish.y, r: 5, alpha: 0.4 });
+        trailTimer = 0;
+    }
+
+    // Update stat bars
     const hungerBar = document.getElementById('hungerBar');
     const strainBar = document.getElementById('strainBar');
     const focusBar = document.getElementById('focusBar');
     if (hungerBar && strainBar && focusBar) {
-        // Hunger slowly drops over time, refills when catching lilies
         let hungerValue = Math.max(10, 100 - (time / 1000) + (score * 5));
         hungerBar.style.width = `${Math.min(100, hungerValue)}%`;
-
-        // Strain rises when heron is active/diving, drops when safe
         let strainValue = heron.active ? (heron.diving ? 90 : 40) : 15;
         strainBar.style.width = `${strainValue}%`;
-
-        // Focus rises the deeper you go
         let focusValue = 100 - ((fish.y / canvas.height) * 100);
         focusBar.style.width = `${Math.max(10, focusValue)}%`;
     }
@@ -242,7 +281,8 @@ function update(deltaTime) {
         if (isColliding(fish, lily, 18, lily.size / 2)) {
             score += 1;
             lilies.splice(i, 1);
-            ripples.push({ x: lily.x, y: lily.y, r: 5, alpha: 0.6 });
+            // Spawn a collecting ripple
+            ripples.push({ x: lily.x, y: lily.y, r: 5, alpha: 0.8 });
             updateScoreUI();
             continue;
         }
@@ -269,30 +309,26 @@ function update(deltaTime) {
 }
 
 function draw() {
-    // 1. Draw Moodboard Sky (Deep purple/pink)
     const sky = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.35);
     sky.addColorStop(0, '#2a1b38');
     sky.addColorStop(1, '#6c3b59');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, canvas.width, canvas.height * 0.35);
 
-    // 2. Draw Glowing Moon/Sun
     ctx.fillStyle = '#fdf0d5';
     ctx.shadowColor = '#fdf0d5';
     ctx.shadowBlur = 40;
     ctx.beginPath();
     ctx.arc(canvas.width * 0.8, canvas.height * 0.15, 30, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0; // Reset shadow
+    ctx.shadowBlur = 0;
 
-    // 3. Draw Parallax Mountains
     if (bgMountains.complete && bgMountains.naturalWidth > 0) {
         ctx.globalAlpha = 0.4;
         ctx.drawImage(bgMountains, 0, canvas.height * 0.15, canvas.width, canvas.height * 0.2);
         ctx.globalAlpha = 1.0;
     }
 
-    // 4. Draw Moody Water (Dark Indigo/Blue)
     const water = ctx.createLinearGradient(0, canvas.height * 0.28, 0, canvas.height);
     water.addColorStop(0, '#232c4a');
     water.addColorStop(0.5, '#141a2e');
@@ -300,14 +336,12 @@ function draw() {
     ctx.fillStyle = water;
     ctx.fillRect(0, canvas.height * 0.28, canvas.width, canvas.height * 0.72);
 
-    // 5. Draw Parallax Grass at waterline
     if (bgGrass.complete && bgGrass.naturalWidth > 0) {
         ctx.globalAlpha = 0.5;
         ctx.drawImage(bgGrass, 0, canvas.height * 0.25, canvas.width, canvas.height * 0.1);
         ctx.globalAlpha = 1.0;
     }
 
-    // Light rays
     ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
     for (let i = 0; i < 8; i++) {
         const y = canvas.height * 0.3 + Math.sin(time / 600 + i) * 3;
@@ -316,7 +350,7 @@ function draw() {
 
     reeds.forEach(reed => {
         const sway = Math.sin(time / 900 + reed.sway) * 4;
-        ctx.strokeStyle = '#1b3b2b'; // Darker moody green
+        ctx.strokeStyle = '#1b3b2b';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(reed.x, canvas.height);
@@ -355,9 +389,24 @@ function draw() {
         ctx.stroke();
     });
 
+    // --- FISH RENDERING WITH TAIL ANIMATION ---
     ctx.save();
     ctx.translate(fish.x, fish.y);
     ctx.rotate(fish.angle);
+    
+    // Tail (Animated)
+    ctx.save();
+    ctx.translate(-16, 0); 
+    ctx.rotate(fish.tailAngle); // Apply the wiggle
+    ctx.fillStyle = '#ffa902';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-10, -9, -6, 0);
+    ctx.quadraticCurveTo(-10, 9, 0, 0);
+    ctx.fill();
+    ctx.restore();
+
+    // Body
     const bodyGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
     bodyGrad.addColorStop(0, '#ffd700');
     bodyGrad.addColorStop(1, '#f77f00');
@@ -365,12 +414,8 @@ function draw() {
     ctx.beginPath();
     ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffa902';
-    ctx.beginPath();
-    ctx.moveTo(-16, 0);
-    ctx.quadraticCurveTo(-26, -9, -22, 0);
-    ctx.quadraticCurveTo(-26, 9, -16, 0);
-    ctx.fill();
+    
+    // Eye
     ctx.fillStyle = '#000';
     ctx.beginPath();
     ctx.arc(11, -2, 2.5, 0, Math.PI * 2);
@@ -446,8 +491,11 @@ function gameLoop(timestamp) {
 }
 
 function startGame() {
-    document.getElementById('startScreen').style.display = 'none';
-    document.getElementById('gameOver').style.display = 'none';
+    // Request tilt permission on user interaction (iOS)
+    requestTiltPermission();
+
+    document.getElementById('startScreen').style.opacity = '0';
+    document.getElementById('startScreen').style.pointerEvents = 'none';
     document.getElementById('gameUI').style.display = 'flex';
     gameRunning = true;
     initGame();
@@ -461,7 +509,14 @@ function gameOver() {
     }
     document.getElementById('finalScore').textContent = score;
     updateScoreUI();
-    document.getElementById('gameOver').style.display = 'flex';
+    
+    // Trigger the gentle fade in
+    const goScreen = document.getElementById('gameOver');
+    goScreen.style.display = 'flex';
+    // Small delay to let the DOM catch up before adding the active class
+    setTimeout(() => {
+        goScreen.classList.add('active');
+    }, 50);
 }
 
 document.getElementById('startBtn').addEventListener('click', startGame);
