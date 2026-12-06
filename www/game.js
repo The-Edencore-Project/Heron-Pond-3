@@ -30,30 +30,24 @@ const fish = {
     tailAngle: 0
 };
 
-// Original Diving Heron
-const heron = {
-    x: 0, y: -100,
+// The New Pike (Replaces the diving dart heron)
+const pike = {
+    x: 0, y: 0,
     active: false,
     diving: false,
     diveSpeed: 0,
-    cooldown: 2000
+    cooldown: 2000,
+    angle: 0
 };
 
-// New Stalking Heron (Phase 2)
+// The Passive Stalking Heron
 const stalkerHeron = {
     side: 'left',
     x: 0,
     y: 0,
     active: false,
-    state: 'stalking', // 'stalking', 'warning', 'striking', 'recovering'
-    stateTimer: 0,
-    strikesLeft: 0,
-    cooldown: 8000,
     headX: 0,
-    headY: 0,
-    targetHeadY: 0,
-    strikeSpeed: 0,
-    strikeAngle: 0
+    headY: 0
 };
 
 let lilies = [];
@@ -134,15 +128,14 @@ function initGame() {
     fish.angle = 0;
     fish.tailAngle = 0;
     
-    heron.active = false;
-    heron.diving = false;
-    heron.diveSpeed = 0;
-    heron.cooldown = 2000;
+    pike.active = false;
+    pike.diving = false;
+    pike.diveSpeed = 0;
+    pike.cooldown = 2000;
+    pike.angle = 0;
 
     stalkerHeron.active = false;
-    stalkerHeron.state = 'stalking';
-    stalkerHeron.strikesLeft = 0;
-    stalkerHeron.cooldown = 8000;
+    stalkerHeron.cooldown = 4000; // Spawns after 4 seconds
 
     lilies = [];
     ripples = [];
@@ -199,131 +192,69 @@ function updateScoreUI() {
     document.getElementById('highscore').textContent = highScore;
 }
 
-function updateHeron(deltaTime) {
-    // --- Original Diving Heron ---
-    heron.cooldown -= deltaTime;
+function updatePredators(deltaTime) {
+    // --- The Pike (Replaces Top Heron) ---
+    pike.cooldown -= deltaTime;
 
-    if (!heron.active && heron.cooldown <= 0) {
-        heron.x = Math.random() * canvas.width;
-        heron.y = -60;
-        heron.active = true;
-        heron.diving = false;
+    if (!pike.active && pike.cooldown <= 0) {
+        // Spawn from left or right
+        const fromLeft = Math.random() > 0.5;
+        pike.x = fromLeft ? -80 : canvas.width + 80;
+        pike.y = canvas.height * 0.4 + Math.random() * (canvas.height * 0.5); // Random depth
+        pike.active = true;
+        pike.diving = false;
+        pike.diveSpeed = 1.5;
     }
 
-    if (heron.active && !heron.diving) {
-        heron.x += (fish.x - heron.x) * 0.02;
-        heron.y = -40 + Math.sin(time / 500) * 10;
-
-        if (fish.y < canvas.height * 0.4 && Math.random() < (0.008 * deltaTime) / 16) {
-            heron.diving = true;
-            heron.diveSpeed = 1.5;
+    if (pike.active && !pike.diving) {
+        // Swim horizontally slowly
+        const dir = pike.x < 0 ? 1 : -1;
+        pike.x += dir * 1.5;
+        
+        // Check if it's time to dive
+        if (Math.random() < (0.008 * deltaTime) / 16) {
+            pike.diving = true;
         }
     }
 
-    if (heron.diving) {
-        heron.diveSpeed += 0.008 * (deltaTime / 16);
-        const angle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
-        heron.x += Math.cos(angle) * heron.diveSpeed * (deltaTime / 16);
-        heron.y += Math.sin(angle) * heron.diveSpeed * (deltaTime / 16);
+    if (pike.diving) {
+        pike.diveSpeed += 0.008 * (deltaTime / 16);
+        // The exact same math as the arrow heron
+        const angle = Math.atan2(fish.y - pike.y, fish.x - pike.x);
+        pike.angle = angle;
+        
+        pike.x += Math.cos(angle) * pike.diveSpeed * (deltaTime / 16);
+        pike.y += Math.sin(angle) * pike.diveSpeed * (deltaTime / 16);
 
-        const dist = Math.hypot(fish.x - heron.x, fish.y - heron.y);
-        if (dist < 35) {
+        const dist = Math.hypot(fish.x - pike.x, fish.y - pike.y);
+        if (dist < 35) { // Same hitbox
             gameOver();
             return;
         }
 
-        if (heron.y > canvas.height + 50 || heron.diveSpeed > 15) {
-            heron.active = false;
-            heron.diving = false;
-            heron.cooldown = 4000 + Math.random() * 3000;
+        // Despawn if it goes off screen
+        if (pike.x < -100 || pike.x > canvas.width + 100 || pike.diveSpeed > 15) {
+            pike.active = false;
+            pike.diving = false;
+            pike.cooldown = 4000 + Math.random() * 3000;
         }
     }
 
-    // --- Stalking Heron (Phase 2) ---
+    // --- Passive Stalking Heron ---
     if (!stalkerHeron.active) {
         stalkerHeron.cooldown -= deltaTime;
         if (stalkerHeron.cooldown <= 0) {
             stalkerHeron.active = true;
             stalkerHeron.side = Math.random() > 0.5 ? 'left' : 'right';
             stalkerHeron.x = stalkerHeron.side === 'left' ? canvas.width * 0.15 : canvas.width * 0.85;
-            stalkerHeron.y = canvas.height * 0.28; // Waterline
-            stalkerHeron.state = 'stalking';
-            stalkerHeron.stateTimer = 6000 + Math.random() * 3000; // Stalk for 6-9 seconds
-            stalkerHeron.strikesLeft = 3;
+            stalkerHeron.y = canvas.height * 0.28; 
             stalkerHeron.headX = stalkerHeron.x;
             stalkerHeron.headY = stalkerHeron.y - 60;
         }
-        return;
-    }
-
-    stalkerHeron.stateTimer -= deltaTime;
-
-    if (stalkerHeron.state === 'stalking') {
-        // Slow tracking
-        stalkerHeron.headX += (fish.x - stalkerHeron.headX) * 0.02;
-        stalkerHeron.targetHeadY = stalkerHeron.y - 60 + Math.sin(time / 600) * 5;
-        
-        if (stalkerHeron.stateTimer <= 0) {
-            stalkerHeron.state = 'warning';
-            stalkerHeron.stateTimer = 600; // 600ms warning
-        }
-    } 
-    else if (stalkerHeron.state === 'warning') {
-        // LOCK ON: Head stops tracking. It freezes here.
-        stalkerHeron.targetHeadY = stalkerHeron.y - 40; // Lean down slightly
-        
-        if (stalkerHeron.stateTimer <= 0) {
-            stalkerHeron.state = 'striking';
-            stalkerHeron.stateTimer = 0;
-            stalkerHeron.strikeSpeed = 2.0; // Initial dive speed
-            
-            // Calculate angle ONCE at the moment of strike, just like the arrow heron
-            stalkerHeron.strikeAngle = Math.atan2(fish.y - stalkerHeron.headY, fish.x - stalkerHeron.headX);
-        }
-    }
-    else if (stalkerHeron.state === 'striking') {
-        // Arrow Heron Math applied to the Stalker
-        stalkerHeron.strikeSpeed += 0.008 * (deltaTime / 16);
-        stalkerHeron.headX += Math.cos(stalkerHeron.strikeAngle) * stalkerHeron.strikeSpeed * (deltaTime / 16);
-        stalkerHeron.headY += Math.sin(stalkerHeron.strikeAngle) * stalkerHeron.strikeSpeed * (deltaTime / 16);
-
-        // Exact same collision check as the arrow heron
-        const dist = Math.hypot(fish.x - stalkerHeron.headX, fish.y - stalkerHeron.headY);
-        if (dist < 35) {
-            gameOver();
-            return;
-        }
-
-        // Stop striking when it goes off screen
-        if (stalkerHeron.headY > canvas.height + 50 || stalkerHeron.strikeSpeed > 15) {
-            stalkerHeron.state = 'recovering';
-            stalkerHeron.stateTimer = 1000; // 1 second to pull back up
-            stalkerHeron.strikesLeft--;
-        }
-    }
-    else if (stalkerHeron.state === 'recovering') {
-        // Pull head back to base
-        const baseX = stalkerHeron.x;
-        const baseY = stalkerHeron.y - 60;
-        
-        // Smoothly lerp back to base
-        stalkerHeron.headX += (baseX - stalkerHeron.headX) * 0.05;
-        stalkerHeron.headY += (baseY - stalkerHeron.headY) * 0.05;
-
-        if (stalkerHeron.stateTimer <= 0) {
-            if (stalkerHeron.strikesLeft > 0) {
-                stalkerHeron.state = 'stalking';
-                stalkerHeron.stateTimer = 4000 + Math.random() * 2000; 
-            } else {
-                stalkerHeron.active = false;
-                stalkerHeron.cooldown = 15000 + Math.random() * 5000; 
-            }
-        }
-    }
-
-    // Smoothly interpolate head for stalking/warning phases
-    if (stalkerHeron.state === 'stalking' || stalkerHeron.state === 'warning') {
-        stalkerHeron.headY += (stalkerHeron.targetHeadY - stalkerHeron.headY) * 0.1;
+    } else {
+        // Just passive watching
+        stalkerHeron.headX += (fish.x - stalkerHeron.headX) * 0.01;
+        stalkerHeron.headY = stalkerHeron.y - 60 + Math.sin(time / 800) * 5;
     }
 }
 
@@ -370,8 +301,8 @@ function update(deltaTime) {
         hungerBar.style.width = `${Math.min(100, hungerValue)}%`;
         
         let strainValue = 15;
-        if (heron.active) strainValue = heron.diving ? 90 : 40;
-        if (stalkerHeron.active) strainValue = stalkerHeron.state === 'striking' ? 95 : 65;
+        if (pike.active) strainValue = pike.diving ? 95 : 50;
+        if (stalkerHeron.active) strainValue = Math.max(strainValue, 35); // Slight background tension
         strainBar.style.width = `${strainValue}%`;
 
         let focusValue = 100 - ((fish.y / canvas.height) * 100);
@@ -412,7 +343,7 @@ function update(deltaTime) {
         }
     });
 
-    updateHeron(deltaTime);
+    updatePredators(deltaTime);
 }
 
 function draw() {
@@ -453,14 +384,6 @@ function draw() {
     for (let i = 0; i < 8; i++) {
         const y = canvas.height * 0.3 + Math.sin(time / 600 + i) * 3;
         ctx.fillRect(0, y, canvas.width, 2);
-    }
-
-    // Danger Shadow
-    if (stalkerHeron.active && (stalkerHeron.state === 'stalking' || stalkerHeron.state === 'warning')) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-        ctx.beginPath();
-        ctx.ellipse(stalkerHeron.headX, canvas.height * 0.4, 45, 25, 0, 0, Math.PI * 2);
-        ctx.fill();
     }
 
     reeds.forEach(reed => {
@@ -538,66 +461,92 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
-    // --- ORIGINAL DIVING HERON ---
-    if (heron.active) {
+    // --- PIKE RENDERING ---
+    if (pike.active) {
         ctx.save();
-        ctx.translate(heron.x, heron.y);
-        if (heron.diving) {
-            const diveAngle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
-            ctx.rotate(diveAngle + Math.PI / 2);
-            ctx.fillStyle = '#f8f9fa';
-            ctx.beginPath();
-            ctx.moveTo(0, -25);
-            ctx.lineTo(-10, 15);
-            ctx.lineTo(10, 15);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#e07a5f';
-            ctx.beginPath();
-            ctx.moveTo(0, -30);
-            ctx.lineTo(-4, -22);
-            ctx.lineTo(4, -22);
-            ctx.closePath();
-            ctx.fill();
+        ctx.translate(pike.x, pike.y);
+        
+        // Point the pike towards the fish
+        if (pike.diving) {
+            ctx.rotate(pike.angle);
         } else {
-            ctx.fillStyle = '#e9ecef';
-            ctx.beginPath();
-            ctx.ellipse(0, 15, 22, 12, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#dee2e6';
-            ctx.lineWidth = 6;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(15, 10);
-            ctx.quadraticCurveTo(25, -15, 10, -30);
-            ctx.stroke();
-            ctx.fillStyle = '#f8f9fa';
-            ctx.beginPath();
-            ctx.arc(10, -33, 9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#e07a5f';
-            ctx.beginPath();
-            ctx.moveTo(18, -33);
-            ctx.lineTo(30, -30);
-            ctx.lineTo(18, -27);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#212529';
-            ctx.beginPath();
-            ctx.arc(6, -35, 2, 0, Math.PI * 2);
-            ctx.fill();
+            // Point towards center of screen while idle
+            ctx.rotate(pike.x < 0 ? 0 : Math.PI);
         }
+
+        // Pike Body (Long, green/grey)
+        ctx.fillStyle = '#4a5d23'; // Dark olive green
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 40, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pike belly
+        ctx.fillStyle = '#8a9a5b';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 35, 6, 0, 0, Math.PI);
+        ctx.fill();
+
+        // Tail fin
+        ctx.fillStyle = '#2b3813';
+        ctx.beginPath();
+        ctx.moveTo(-35, 0);
+        ctx.lineTo(-50, -15);
+        ctx.lineTo(-50, 15);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dorsal fin (top)
+        ctx.beginPath();
+        ctx.moveTo(-10, -10);
+        ctx.lineTo(5, -10);
+        ctx.lineTo(-5, -20);
+        ctx.closePath();
+        ctx.fill();
+
+        // Head / Snout
+        ctx.fillStyle = '#4a5d23';
+        ctx.beginPath();
+        ctx.moveTo(30, -8);
+        ctx.lineTo(50, 0); // Pointed snout
+        ctx.lineTo(30, 8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Teeth (White triangles)
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(35, -2); ctx.lineTo(38, 2); ctx.lineTo(32, 2); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(40, -1); ctx.lineTo(43, 2); ctx.lineTo(37, 2); ctx.fill();
+
+        // Eye
+        ctx.fillStyle = '#facc15'; // Yellow eye
+        ctx.beginPath();
+        ctx.arc(25, -3, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(26, -3, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Motion lines (if diving)
+        if (pike.diving) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-45, -5); ctx.lineTo(-70, -5);
+            ctx.moveTo(-45, 5); ctx.lineTo(-70, 5);
+            ctx.stroke();
+        }
+
         ctx.restore();
     }
 
-    // --- STALKING HERON (Great Blue Heron Style) ---
+    // --- PASSIVE STALKING HERON (Background) ---
     if (stalkerHeron.active) {
         ctx.save();
         
-        // We don't translate to stalkerHeron.x/y for the head drawing anymore, 
-        // because the head moves independently.
-        
-        // Draw Legs (Fixed to the base position)
+        // Draw Legs
         ctx.strokeStyle = '#1a1a24';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -607,58 +556,31 @@ function draw() {
         ctx.lineTo(stalkerHeron.x + 5, stalkerHeron.y - 40);
         ctx.stroke();
 
-        // Draw Body (Fixed to base position)
-        ctx.fillStyle = '#4a5568'; // Dark moody grey
+        // Draw Body
+        ctx.fillStyle = '#4a5568';
         ctx.beginPath();
         ctx.ellipse(stalkerHeron.x, stalkerHeron.y - 55, 35, 22, stalkerHeron.side === 'left' ? 0.2 : -0.2, 0, Math.PI * 2);
         ctx.fill();
         
-        // Wing detail
-        ctx.fillStyle = '#2d3748';
-        ctx.beginPath();
-        ctx.ellipse(stalkerHeron.x, stalkerHeron.y - 50, 25, 15, stalkerHeron.side === 'left' ? 0.2 : -0.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Draw Neck (From body to head)
+        // Draw Neck (S-Curve)
         ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 6;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(stalkerHeron.x, stalkerHeron.y - 70); // Neck base
+        ctx.moveTo(stalkerHeron.x, stalkerHeron.y - 70);
         
-        if (stalkerHeron.state === 'striking') {
-            // Straight line down
-            ctx.lineTo(stalkerHeron.headX, stalkerHeron.headY);
-        } else {
-            // S-Curve
-            const midX = stalkerHeron.x + (stalkerHeron.headX - stalkerHeron.x) * 0.5;
-            const midY = stalkerHeron.y - 70 + (stalkerHeron.headY - (stalkerHeron.y - 70)) * 0.5;
-            ctx.quadraticCurveTo(midX + 20, midY - 20, stalkerHeron.headX, stalkerHeron.headY);
-        }
+        const midX = stalkerHeron.x + (stalkerHeron.headX - stalkerHeron.x) * 0.5;
+        const midY = stalkerHeron.y - 70 + (stalkerHeron.headY - (stalkerHeron.y - 70)) * 0.5;
+        ctx.quadraticCurveTo(midX + 20, midY - 20, stalkerHeron.headX, stalkerHeron.headY);
         ctx.stroke();
 
-        // Draw Head & Beak
+        // Draw Head
         ctx.save();
         ctx.translate(stalkerHeron.headX, stalkerHeron.headY);
         
-        // Rotate head towards strike angle if striking
-        let headAngle = 0;
-        if (stalkerHeron.state === 'striking') {
-            headAngle = stalkerHeron.strikeAngle;
-        } else {
-            // Look slightly down when stalking
-            headAngle = stalkerHeron.side === 'left' ? 0.5 : Math.PI - 0.5;
-            // Adjust to face the fish
-            headAngle = Math.atan2(fish.y - stalkerHeron.headY, fish.x - stalkerHeron.headX);
-        }
-        
-        // Only rotate if we are actually tracking or striking, otherwise keep it natural
-        if (stalkerHeron.state === 'striking' || stalkerHeron.state === 'warning') {
-             ctx.rotate(headAngle);
-        } else {
-             // Gentle idle look
-             ctx.rotate(Math.sin(time/1000) * 0.2);
-        }
+        // Look at the fish
+        const lookAngle = Math.atan2(fish.y - stalkerHeron.headY, fish.x - stalkerHeron.headX);
+        ctx.rotate(lookAngle);
 
         // Head
         ctx.fillStyle = '#f8f9fa';
@@ -666,32 +588,23 @@ function draw() {
         ctx.arc(0, 0, 10, 0, Math.PI * 2);
         ctx.fill();
         
-        // Dark crest
+        // Crest
         ctx.fillStyle = '#1a1a24';
         ctx.beginPath();
         ctx.arc(-2, -6, 5, 0, Math.PI);
         ctx.fill();
 
-        // Spear Beak
+        // Beak
         ctx.fillStyle = '#e9c46a';
         ctx.beginPath();
         ctx.moveTo(5, -3);
         ctx.lineTo(8, 3);
-        ctx.lineTo(40, 0); // Long sharp point
-        ctx.closePath();
-        ctx.fill();
-        
-        // Beak highlight
-        ctx.fillStyle = 'rgba(255,255,255,0.4)';
-        ctx.beginPath();
-        ctx.moveTo(8, 0);
-        ctx.lineTo(38, 0);
-        ctx.lineTo(8, 2);
+        ctx.lineTo(40, 0);
         ctx.closePath();
         ctx.fill();
 
         // Eye
-        ctx.fillStyle = '#facc15'; // Yellow eye
+        ctx.fillStyle = '#facc15';
         ctx.beginPath();
         ctx.arc(2, -2, 2.5, 0, Math.PI * 2);
         ctx.fill();
@@ -701,15 +614,6 @@ function draw() {
         ctx.fill();
 
         ctx.restore();
-
-        // Splash effect if striking
-        if (stalkerHeron.state === 'striking' && stalkerHeron.headY > canvas.height * 0.28) {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.beginPath();
-            ctx.arc(stalkerHeron.headX, canvas.height * 0.28, 15, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
         ctx.restore();
     }
 }
