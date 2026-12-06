@@ -26,7 +26,6 @@ canvas {
     max-height: 100vh;
 }
 
-/* --- MENUS --- */
 #startScreen, #gameOver {
     position: absolute;
     top: 0;
@@ -100,7 +99,6 @@ button:active {
     box-shadow: 0 2px 0 #b05c2a;
 }
 
-/* --- IN-GAME UI --- */
 #gameUI {
     position: absolute;
     top: 0;
