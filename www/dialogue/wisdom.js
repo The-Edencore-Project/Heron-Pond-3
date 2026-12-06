@@ -1,0 +1,22 @@
+window.DIALOGUE_WISDOM = [
+[["Lumen", "To be still is to be in harmony with the universe."], ["Solon", "I'm in harmony."], ["Prism", "I'm not."]],
+[["Solon", "Everything ends. Even the water."], ["Ripple", "That's sad."], ["Lumen", "It is factual."]],
+[["Ripple", "Love is the only thing we can leave behind."], ["Solon", "We can leave sand."], ["Vertex", "I like sand!"]],
+[["Lumen", "The world is a box. We are the contents. We are safe."], ["Prism", "We are trapped."], ["Lumen", "Perspective."]],
+[["Solon", "Do not seek the light. The light finds you."], ["Vertex", "I found it!"], ["Solon", "You are an exception."]],
+[["Lumen", "To know the self is to know the universe."], ["Prism", "I don't know myself."], ["Solon", "Lucky."]],
+[["Ripple", "Patience is a virtue."], ["Solon", "It is a waste of time."], ["Ripple", "It is a virtue."]],
+[["Prism", "I am afraid of the dark."], ["Lumen", "The dark is only the absence of light. It cannot hurt you."], ["Vertex", "It can't?"], ["Lumen", "It cannot."]],
+[["Solon", "Truth is a rock. It doesn't move."], ["Lumen", "The rock is the truth."], ["Vertex", "I have a rock!"]],
+[["Ripple", "The water carries us. We do not need to fight it."], ["Solon", "I fight it."], ["Ripple", "Then you will be tired."]],
+[["Lumen", "The greatest enemy is the self."], ["Prism", "I fight myself every day."], ["Solon", "You are winning."]],
+[["Solon", "Time is an illusion. Only the present is real."], ["Vertex", "Is it lunch?"], ["Solon", "It is lunch."]],
+[["Ripple", "A kind word can change a day."], ["Vertex", "Nice!"], ["Solon", "Words are useless."], ["Ripple", "Solon."]],
+[["Lumen", "The glass is our friend. It protects us from the void."], ["Prism", "It's a cage."], ["Lumen", "A protective cage."]],
+[["Prism", "I want to know the future."], ["Lumen", "The future is being written."], ["Solon", "The future is death."], ["Ripple", "That is grim."]],
+[["Solon", "Sleep is the best part of the day."], ["Vertex", "I prefer playing."], ["Solon", "You are wrong."]],
+[["Lumen", "There is balance in all things. Up and down. Light and dark."], ["Vertex", "Up and down!"], ["Prism", "Dark and light."]],
+[["Ripple", "You are enough, just as you are."], ["Prism", "I am not."], ["Ripple", "You are enough."]],
+[["Solon", "There is no point in anything."], ["Lumen", "The point is existence."], ["Solon", "That is not a point."]],
+[["Vertex", "I have a rock."], ["Lumen", "That is a truth."], ["Solon", "Stop."], ["Ripple", "A beautiful truth."]]
+];
