@@ -2,18 +2,69 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
 const bgMountains = new Image();
-bgMountains.src = 'assets/images/parallax/mountains.png';
+bgMountains.src = './assets/images/parallax/mountains.png';
 const bgGrass = new Image();
-bgGrass.src = 'assets/images/parallax/grass.png';
+bgGrass.src = './assets/images/parallax/grass.png';
 
-// Audio Setup
-const audio = {
-    bgMusic: new Audio('assets/audio/music/zen_music_relaxing.mp3'),
-    sting: new Audio('assets/audio/stings/lumen_sting.mp3')
-};
-audio.bgMusic.loop = true;
-audio.bgMusic.volume = 0.3;
-audio.sting.volume = 0.8;
+// Web Audio API Setup (Bulletproof for Capacitor APK)
+let audioCtx = null;
+let bgMusicBuffer = null;
+let stingBuffer = null;
+let bgMusicSource = null;
+
+async function loadAudio() {
+    try {
+        const bgResponse = await fetch('./assets/audio/music/zen_music_relaxing.mp3');
+        const bgArrayBuffer = await bgResponse.arrayBuffer();
+        bgMusicBuffer = await audioCtx.decodeAudioData(bgArrayBuffer);
+
+        const stingResponse = await fetch('./assets/audio/stings/lumen_sting.mp3');
+        const stingArrayBuffer = await stingResponse.arrayBuffer();
+        stingBuffer = await audioCtx.decodeAudioData(stingArrayBuffer);
+    } catch (e) {
+        console.error("Audio failed to load:", e);
+    }
+}
+
+function playBgMusic() {
+    if (!audioCtx || !bgMusicBuffer) return;
+    
+    if (bgMusicSource) {
+        bgMusicSource.stop();
+        bgMusicSource.disconnect();
+    }
+
+    bgMusicSource = audioCtx.createBufferSource();
+    bgMusicSource.buffer = bgMusicBuffer;
+    bgMusicSource.loop = true; 
+    
+    const musicGainNode = audioCtx.createGain();
+    musicGainNode.gain.value = 0.3; 
+    
+    bgMusicSource.connect(musicGainNode);
+    musicGainNode.connect(audioCtx.destination);
+    
+    bgMusicSource.start(0);
+}
+
+function playSting() {
+    if (!audioCtx || !stingBuffer) return;
+    
+    if (bgMusicSource) {
+        bgMusicSource.stop();
+    }
+
+    const stingSource = audioCtx.createBufferSource();
+    stingSource.buffer = stingBuffer;
+    
+    const stingGain = audioCtx.createGain();
+    stingGain.gain.value = 0.8;
+    
+    stingSource.connect(stingGain);
+    stingGain.connect(audioCtx.destination);
+    
+    stingSource.start(0);
+}
 
 function resizeCanvas() {
     const w = Math.min(window.innerWidth, window.innerHeight * 1.778);
@@ -39,7 +90,6 @@ const fish = {
     tailAngle: 0
 };
 
-// The Heron (Arrow logic, but attached to a body)
 const heron = {
     x: 0, y: -100,
     bodyX: 0,
@@ -323,18 +373,14 @@ function draw() {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, canvas.width, canvas.height * 0.35);
 
-    // --- THE HOUSE ---
-    // Placed on the left hills, below the mountains
     const houseX = canvas.width * 0.15;
     const houseY = canvas.height * 0.22;
     const houseW = 60;
     const houseH = 40;
 
-    // House base
-    ctx.fillStyle = '#1a1423'; // Very dark purple/black
+    ctx.fillStyle = '#1a1423';
     ctx.fillRect(houseX, houseY, houseW, houseH);
 
-    // House roof
     ctx.beginPath();
     ctx.moveTo(houseX - 10, houseY);
     ctx.lineTo(houseX + houseW / 2, houseY - 30);
@@ -342,18 +388,16 @@ function draw() {
     ctx.closePath();
     ctx.fill();
 
-    // Glowing Window
     const windowX = houseX + houseW * 0.6;
     const windowY = houseY + houseH * 0.3;
-    const glow = 0.5 + Math.sin(time / 1000) * 0.2; // Slow gentle pulse
+    const glow = 0.5 + Math.sin(time / 1000) * 0.2; 
     
     ctx.fillStyle = `rgba(244, 162, 97, ${glow})`;
     ctx.shadowColor = '#f4a261';
     ctx.shadowBlur = 15;
     ctx.fillRect(windowX, windowY, 12, 12);
-    ctx.shadowBlur = 0; // Reset
+    ctx.shadowBlur = 0; 
 
-    // --- THE MOON ---
     ctx.fillStyle = '#fdf0d5';
     ctx.shadowColor = '#fdf0d5';
     ctx.shadowBlur = 40;
@@ -428,7 +472,6 @@ function draw() {
         ctx.stroke();
     });
 
-    // --- FISH RENDERING ---
     ctx.save();
     ctx.translate(fish.x, fish.y);
     ctx.rotate(fish.angle);
@@ -462,14 +505,12 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
-    // --- HERON RENDERING ---
     if (heron.active) {
         const bodyY = canvas.height * 0.28;
         
         ctx.save();
         ctx.translate(heron.bodyX, bodyY);
 
-        // Legs
         ctx.strokeStyle = '#1a1a24';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -477,13 +518,11 @@ function draw() {
         ctx.moveTo(8, 0); ctx.lineTo(12, -40);
         ctx.stroke();
 
-        // Body
         ctx.fillStyle = '#4a5568';
         ctx.beginPath();
         ctx.ellipse(0, -55, 35, 22, 0, 0, Math.PI * 2);
         ctx.fill();
         
-        // Wing Detail
         ctx.fillStyle = '#2d3748';
         ctx.beginPath();
         ctx.ellipse(-5, -50, 25, 15, 0, 0, Math.PI * 2);
@@ -491,7 +530,6 @@ function draw() {
 
         ctx.restore();
 
-        // Neck
         const bodyX = heron.bodyX;
         const bodyBaseY = bodyY - 65;
         
@@ -506,7 +544,6 @@ function draw() {
         ctx.quadraticCurveTo(midX + 20, midY, heron.x, heron.y);
         ctx.stroke();
 
-        // Head
         ctx.save();
         ctx.translate(heron.x, heron.y);
         
@@ -564,11 +601,19 @@ function gameLoop(timestamp) {
     requestAnimationFrame(gameLoop);
 }
 
-function startGame() {
+async function startGame() {
     requestTiltPermission();
     
-    audio.bgMusic.currentTime = 0;
-    audio.bgMusic.play().catch(e => console.log("Audio play blocked", e));
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        await loadAudio();
+    }
+    
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+    
+    playBgMusic();
 
     document.getElementById('startScreen').style.opacity = '0';
     document.getElementById('startScreen').style.pointerEvents = 'none';
@@ -580,9 +625,7 @@ function startGame() {
 function gameOver() {
     gameRunning = false;
     
-    audio.bgMusic.pause();
-    audio.sting.currentTime = 0;
-    audio.sting.play().catch(e => console.log("Audio play blocked", e));
+    playSting();
 
     if (score > highScore) {
         highScore = score;
