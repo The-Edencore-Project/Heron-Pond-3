@@ -30,9 +30,10 @@ const fish = {
     tailAngle: 0
 };
 
-// The Original Diving Heron
+// The Heron (Arrow logic, but attached to a body)
 const heron = {
-    x: 0, y: -100,
+    x: 0, y: -100,      // This is the HEAD/ARROW
+    bodyX: 0,           // The standing body X
     active: false,
     diving: false,
     diveSpeed: 0,
@@ -181,16 +182,23 @@ function updateHeron(deltaTime) {
     heron.cooldown -= deltaTime;
 
     if (!heron.active && heron.cooldown <= 0) {
+        // Spawn
         heron.x = Math.random() * canvas.width;
         heron.y = -60;
+        heron.bodyX = heron.x; // Body spawns near the arrow
         heron.active = true;
         heron.diving = false;
     }
 
     if (heron.active && !heron.diving) {
+        // Track fish (this is the arrow math)
         heron.x += (fish.x - heron.x) * 0.02;
         heron.y = -40 + Math.sin(time / 500) * 10;
+        
+        // Body slides slightly towards the arrow to look natural
+        heron.bodyX += (heron.x - heron.bodyX) * 0.01;
 
+        // Dive condition
         if (fish.y < canvas.height * 0.4 && Math.random() < (0.008 * deltaTime) / 16) {
             heron.diving = true;
             heron.diveSpeed = 1.5;
@@ -418,55 +426,100 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
-    // --- ORIGINAL DIVING HERON ---
+    // --- HERON RENDERING (Body + Stretching Neck + Head) ---
     if (heron.active) {
+        // 1. Draw the Standing Body (at bodyX, near the top of the screen)
+        const bodyY = canvas.height * 0.28; // Waterline
+        
+        ctx.save();
+        ctx.translate(heron.bodyX, bodyY);
+
+        // Legs (Dark, spindly)
+        ctx.strokeStyle = '#1a1a24';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0); ctx.lineTo(-12, -40);
+        ctx.moveTo(8, 0); ctx.lineTo(12, -40);
+        ctx.stroke();
+
+        // Body (Grey-blue teardrop)
+        ctx.fillStyle = '#4a5568';
+        ctx.beginPath();
+        ctx.ellipse(0, -55, 35, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Wing Detail
+        ctx.fillStyle = '#2d3748';
+        ctx.beginPath();
+        ctx.ellipse(-5, -50, 25, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        // 2. Draw the Stretching Neck (From body to the arrow/head)
+        const bodyX = heron.bodyX;
+        const bodyBaseY = bodyY - 65; // Base of the neck
+        
+        ctx.strokeStyle = '#cbd5e1'; // Light grey neck
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bodyX, bodyBaseY);
+        
+        // Draw a curved line to the head
+        const midX = bodyX + (heron.x - bodyX) * 0.5;
+        const midY = bodyBaseY + (heron.y - bodyBaseY) * 0.5;
+        ctx.quadraticCurveTo(midX + 20, midY, heron.x, heron.y);
+        ctx.stroke();
+
+        // 3. Draw the Head & Beak (The Arrow)
         ctx.save();
         ctx.translate(heron.x, heron.y);
-        if (heron.diving) {
-            const diveAngle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
-            ctx.rotate(diveAngle + Math.PI / 2);
-            ctx.fillStyle = '#f8f9fa';
-            ctx.beginPath();
-            ctx.moveTo(0, -25);
-            ctx.lineTo(-10, 15);
-            ctx.lineTo(10, 15);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#e07a5f';
-            ctx.beginPath();
-            ctx.moveTo(0, -30);
-            ctx.lineTo(-4, -22);
-            ctx.lineTo(4, -22);
-            ctx.closePath();
-            ctx.fill();
-        } else {
-            ctx.fillStyle = '#e9ecef';
-            ctx.beginPath();
-            ctx.ellipse(0, 15, 22, 12, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#dee2e6';
-            ctx.lineWidth = 6;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(15, 10);
-            ctx.quadraticCurveTo(25, -15, 10, -30);
-            ctx.stroke();
-            ctx.fillStyle = '#f8f9fa';
-            ctx.beginPath();
-            ctx.arc(10, -33, 9, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#e07a5f';
-            ctx.beginPath();
-            ctx.moveTo(18, -33);
-            ctx.lineTo(30, -30);
-            ctx.lineTo(18, -27);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#212529';
-            ctx.beginPath();
-            ctx.arc(6, -35, 2, 0, Math.PI * 2);
-            ctx.fill();
-        }
+        
+        // Point the head towards the fish
+        const headAngle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
+        ctx.rotate(headAngle);
+
+        // Head
+        ctx.fillStyle = '#f8f9fa';
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Dark crest
+        ctx.fillStyle = '#1a1a24';
+        ctx.beginPath();
+        ctx.arc(-2, -5, 5, 0, Math.PI);
+        ctx.fill();
+
+        // Beak (Sharp yellow/orange)
+        ctx.fillStyle = '#e9c46a';
+        ctx.beginPath();
+        ctx.moveTo(5, -4);
+        ctx.lineTo(8, 4);
+        ctx.lineTo(35, 0); // Sharp tip
+        ctx.closePath();
+        ctx.fill();
+
+        // Beak highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(33, 0);
+        ctx.lineTo(8, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Eye
+        ctx.fillStyle = '#facc15'; // Yellow eye
+        ctx.beginPath();
+        ctx.arc(2, -2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(3, -2, 1, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.restore();
     }
 }
