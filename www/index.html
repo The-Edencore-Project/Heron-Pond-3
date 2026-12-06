@@ -3,59 +3,52 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Heron & Pond — Paradisio</title>
+    <title>Edenshore — Paradisio</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body oncontextmenu="return false;">
     <canvas id="gameCanvas"></canvas>
 
-    <div id="startScreen">
-        <h1>Heron & Pond</h1>
-        <p>Paradisio Flat-Lit Vector (PFLV)</p>
-        <button id="startBtn">START</button>
+    <!-- Top Bar: Bond & Status -->
+    <div id="topBar">
+        <div id="bondText">BOND: 0 - Stranger</div>
+        <div id="statusText"></div>
     </div>
 
-    <div id="gameUI">
-        <div class="hud-left">
-            <div class="stat-pill">
-                <span>HUNGER</span>
-                <div class="bar-bg"><div class="bar-fill hunger-fill" id="hungerBar"></div></div>
-            </div>
-            <div class="stat-pill">
-                <span>STRAIN</span>
-                <div class="bar-bg"><div class="bar-fill strain-fill" id="strainBar"></div></div>
-            </div>
-            <div class="stat-pill">
-                <span>FOCUS</span>
-                <div class="bar-bg"><div class="bar-fill focus-fill" id="focusBar"></div></div>
-            </div>
+    <!-- Utility Bar: Feed, Sleep, Dim, Vol, Menu -->
+    <div id="utilBar">
+        <button id="btnFeed">FEED</button>
+        <button id="btnSleep">SLEEP</button>
+        <button id="btnDim">DIM</button>
+        <button id="btnVol">VOL HI</button>
+        <button id="btnMenu">MENU</button>
+    </div>
+
+    <!-- Bottom Bar: Biomes -->
+    <div id="biomeBar">
+        <button class="biome-btn active" data-biome="LAGOON">LAGOON</button>
+        <button class="biome-btn" data-biome="SHORE">SHORE</button>
+        <button class="biome-btn" data-biome="TWILIGHT">TWILIGHT</button>
+        <button class="biome-btn" data-biome="DEEP">DEEP</button>
+    </div>
+
+    <!-- Name Input Modal -->
+    <div id="namePopup">
+        <div class="popup-content">
+            <h2>Welcome to Edenshore.</h2>
+            <p>What shall the Council call you?</p>
+            <input type="text" id="nameInput" placeholder="Guest">
+            <button id="btnSubmitName">Submit</button>
         </div>
-        
-        <div class="hud-center">
-            <div class="score-pill">LILIES: <span id="score">0</span></div>
-        </div>
-
-        <div class="hud-right">
-            <div class="score-pill">BEST: <span id="highscore">0</span></div>
-        </div>
     </div>
 
-    <div id="gameOver">
-        <h2>Gotcha!</h2>
-        <p>Lilies Collected: <span id="finalScore">0</span></p>
-        <button id="restartBtn">TRY AGAIN</button>
-    </div>
-
-    <div id="rotateHint">
-        <h2>🔄</h2>
-        <p>Please rotate your device to landscape to play</p>
-    </div>
-
-    <!-- Dialogue Files -->
+    <!-- Dialogue Files (Ensure these exist in www/dialogue/) -->
     <script src="dialogue/ambient.js"></script>
     <script src="dialogue/jokes.js"></script>
     <script src="dialogue/facts.js"></script>
     <script src="dialogue/wisdom.js"></script>
+    <script src="dialogue/huddle.js"></script>
+    <script src="dialogue/chatter.js"></script>
     <!-- Add the rest of your 17 files here as you copy them over -->
 
     <script src="game.js"></script>
