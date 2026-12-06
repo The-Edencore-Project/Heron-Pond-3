@@ -6,10 +6,15 @@ bgMountains.src = './assets/images/parallax/mountains.png';
 const bgGrass = new Image();
 bgGrass.src = './assets/images/parallax/grass.png';
 
+// Load Prism Sprite
+const prismSprite = new Image();
+prismSprite.src = './assets/images/creatures/prism.png';
+
 // Web Audio API Setup
 let audioCtx = null;
 let bgMusicBuffer = null;
 let stingBuffer = null;
+let prismStingBuffer = null;
 let bgMusicSource = null;
 
 async function loadAudio() {
@@ -21,6 +26,10 @@ async function loadAudio() {
         const stingResponse = await fetch('./assets/audio/stings/lumen_sting.mp3');
         const stingArrayBuffer = await stingResponse.arrayBuffer();
         stingBuffer = await audioCtx.decodeAudioData(stingArrayBuffer);
+
+        const prismResponse = await fetch('./assets/audio/stings/prism_sting.mp3');
+        const prismArrayBuffer = await prismResponse.arrayBuffer();
+        prismStingBuffer = await audioCtx.decodeAudioData(prismArrayBuffer);
     } catch (e) {
         console.error("Audio failed to load:", e);
     }
@@ -39,13 +48,17 @@ function playBgMusic() {
     bgMusicSource.start(0);
 }
 
-function playSting() {
-    if (!audioCtx || !stingBuffer) return;
-    if (bgMusicSource) bgMusicSource.stop();
+function playSting(type = 'lumen') {
+    if (!audioCtx) return;
+    if (bgMusicSource && type === 'lumen') bgMusicSource.stop(); // Stop music only on death
+    
+    const buffer = type === 'prism' ? prismStingBuffer : stingBuffer;
+    if (!buffer) return;
+
     const stingSource = audioCtx.createBufferSource();
-    stingSource.buffer = stingBuffer;
+    stingSource.buffer = buffer;
     const stingGain = audioCtx.createGain();
-    stingGain.gain.value = 0.8;
+    stingGain.gain.value = 0.6;
     stingSource.connect(stingGain);
     stingGain.connect(audioCtx.destination);
     stingSource.start(0);
@@ -84,15 +97,24 @@ const heron = {
     cooldown: 2000
 };
 
-// The Pike
 const pike = {
     x: 0, y: 0,
     active: false,
-    direction: 1, // 1 for right, -1 for left
+    direction: 1,
     speed: 2.5,
     cooldown: 15000,
     baseY: 0,
     phase: 0
+};
+
+// Prism the Angelfish
+const prism = {
+    x: 0, y: 0,
+    active: false,
+    state: 'drift', // 'drift', 'fleeing'
+    cooldown: 45000, // First appearance at 45 seconds
+    phase: 0,
+    fleeTimer: 0
 };
 
 let lilies = [];
@@ -180,6 +202,9 @@ function initGame() {
 
     pike.active = false;
     pike.cooldown = 15000;
+
+    prism.active = false;
+    prism.cooldown = 45000;
 
     lilies = [];
     ripples = [];
@@ -283,7 +308,6 @@ function updatePike(deltaTime) {
     if (!pike.active) {
         pike.cooldown -= deltaTime;
         if (pike.cooldown <= 0) {
-            // Spawn pike from left or right
             pike.direction = Math.random() > 0.5 ? 1 : -1;
             pike.x = pike.direction === 1 ? -100 : canvas.width + 100;
             pike.baseY = canvas.height * 0.5 + Math.random() * (canvas.height * 0.35);
@@ -294,19 +318,68 @@ function updatePike(deltaTime) {
     } else {
         pike.x += pike.speed * pike.direction;
         pike.phase += 0.05;
-        pike.y = pike.baseY + Math.sin(pike.phase) * 15; // Gentle bob
+        pike.y = pike.baseY + Math.sin(pike.phase) * 15;
 
-        // Check collision
         if (Math.hypot(fish.x - pike.x, fish.y - pike.y) < 45) {
             gameOver();
             return;
         }
 
-        // Despawn
         if ((pike.direction === 1 && pike.x > canvas.width + 100) ||
             (pike.direction === -1 && pike.x < -100)) {
             pike.active = false;
-            pike.cooldown = 15000 + Math.random() * 10000; // 15-25 seconds
+            pike.cooldown = 15000 + Math.random() * 10000;
+        }
+    }
+}
+
+function updatePrism(deltaTime) {
+    if (!prism.active) {
+        prism.cooldown -= deltaTime;
+        if (prism.cooldown <= 0) {
+            // Spawn Prism from left or right
+            prism.direction = Math.random() > 0.5 ? 1 : -1;
+            prism.x = prism.direction === 1 ? canvas.width * 0.1 : canvas.width * 0.9;
+            prism.y = canvas.height * 0.6 + Math.random() * (canvas.height * 0.2);
+            prism.active = true;
+            prism.state = 'drift';
+            prism.phase = 0;
+            prism.fleeTimer = 0;
+            playSting('prism');
+        }
+        return;
+    }
+
+    prism.phase += deltaTime / 1000;
+
+    if (prism.state === 'drift') {
+        // Slow drift
+        prism.x += prism.direction * 0.5;
+        prism.y += Math.sin(prism.phase * 2) * 0.5;
+
+        // If fish gets too close, she flees
+        const dist = Math.hypot(fish.x - prism.x, fish.y - prism.y);
+        if (dist < 120) {
+            prism.state = 'fleeing';
+            prism.fleeTimer = 1000; // Flee for 1 second
+        }
+
+        // If she reaches the edge, she leaves
+        if ((prism.direction === 1 && prism.x > canvas.width + 100) ||
+            (prism.direction === -1 && prism.x < -100)) {
+            prism.active = false;
+            prism.cooldown = 60000 + Math.random() * 30000; // 60-90 seconds
+        }
+    } else if (prism.state === 'fleeing') {
+        // Swim away fast in the opposite direction of the fish
+        const angle = Math.atan2(prism.y - fish.y, prism.x - fish.x);
+        prism.x += Math.cos(angle) * 5;
+        prism.y += Math.sin(angle) * 5;
+        
+        prism.fleeTimer -= deltaTime;
+        if (prism.fleeTimer <= 0) {
+            prism.active = false;
+            prism.cooldown = 60000 + Math.random() * 30000;
         }
     }
 }
@@ -355,7 +428,8 @@ function update(deltaTime) {
         
         let strainValue = 15;
         if (heron.active) strainValue = heron.diving ? 90 : 40;
-        if (pike.active) strainValue = Math.max(strainValue, 60); // Pike adds strain
+        if (pike.active) strainValue = Math.max(strainValue, 60);
+        if (prism.active) strainValue = Math.max(strainValue, 30); // Prism is calming
         
         strainBar.style.width = `${strainValue}%`;
 
@@ -399,6 +473,7 @@ function update(deltaTime) {
 
     updateHeron(deltaTime);
     updatePike(deltaTime);
+    updatePrism(deltaTime);
 }
 
 function draw() {
@@ -467,6 +542,21 @@ function draw() {
         ctx.fillRect(0, y, canvas.width, 2);
     }
 
+    // Prism Shaft of Light
+    if (prism.active) {
+        const beamGrad = ctx.createLinearGradient(prism.x, canvas.height * 0.28, prism.x, prism.y);
+        beamGrad.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+        beamGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(prism.x - 30, canvas.height * 0.28);
+        ctx.lineTo(prism.x + 30, canvas.height * 0.28);
+        ctx.lineTo(prism.x + 100, prism.y + 50);
+        ctx.lineTo(prism.x - 100, prism.y + 50);
+        ctx.closePath();
+        ctx.fill();
+    }
+
     reeds.forEach(reed => {
         const sway = Math.sin(time / 900 + reed.sway) * 4;
         ctx.strokeStyle = '#121c14'; 
@@ -531,23 +621,62 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
+    // Prism Sprite (PFLV Style)
+    if (prism.active) {
+        ctx.save();
+        ctx.translate(prism.x, prism.y);
+        
+        if (prism.direction === -1) {
+            ctx.scale(-1, 1);
+        }
+
+        // Breathing and Squishing effect
+        const scaleX = 1 + Math.sin(prism.phase * 3) * 0.1;
+        const scaleY = 1 + Math.cos(prism.phase * 3) * 0.1;
+        ctx.scale(scaleX, scaleY);
+
+        // Shimmer
+        ctx.shadowColor = '#a8b8d0';
+        ctx.shadowBlur = 20;
+
+        if (prismSprite.complete && prismSprite.naturalWidth > 0) {
+            // Assuming the sprite is around 60px wide, we draw it centered
+            const spriteW = 80;
+            const spriteH = 80;
+            ctx.drawImage(prismSprite, -spriteW/2, -spriteH/2, spriteW, spriteH);
+        } else {
+            // Fallback if sprite isn't loaded
+            ctx.fillStyle = '#a8b8d0';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 25, 35, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        ctx.restore();
+
+        // Thought bubble (if not fleeing)
+        if (prism.state === 'drift' && prism.cooldown === 45000) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.font = '14px Trebuchet MS';
+            ctx.textAlign = 'center';
+            ctx.fillText('"Prism shimmers in the light."', prism.x, prism.y - 60);
+        }
+    }
+
     // Pike (PFLV Style)
     if (pike.active) {
         ctx.save();
         ctx.translate(pike.x, pike.y);
         
-        // Face direction of travel
         if (pike.direction === -1) {
             ctx.scale(-1, 1);
         }
 
-        // Pike Body
-        ctx.fillStyle = '#1e3d2a'; // Dark green
+        ctx.fillStyle = '#1e3d2a'; 
         ctx.beginPath();
         ctx.ellipse(0, 0, 50, 14, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Tail Fin
         ctx.fillStyle = '#121c14';
         ctx.beginPath();
         ctx.moveTo(-45, 0);
@@ -556,7 +685,6 @@ function draw() {
         ctx.closePath();
         ctx.fill();
 
-        // Dorsal Fin
         ctx.beginPath();
         ctx.moveTo(-10, -12);
         ctx.lineTo(10, -12);
@@ -564,7 +692,6 @@ function draw() {
         ctx.closePath();
         ctx.fill();
 
-        // Snout / Head
         ctx.fillStyle = '#1e3d2a';
         ctx.beginPath();
         ctx.moveTo(30, -10);
@@ -573,13 +700,11 @@ function draw() {
         ctx.closePath();
         ctx.fill();
 
-        // Glowing Eye
         ctx.fillStyle = '#ffd166';
         ctx.beginPath();
         ctx.arc(25, -4, 3, 0, Math.PI * 2);
         ctx.fill();
         
-        // Pupil
         ctx.fillStyle = '#1c1530';
         ctx.beginPath();
         ctx.arc(26, -4, 1.5, 0, Math.PI * 2);
@@ -697,7 +822,7 @@ async function startGame() {
 function gameOver() {
     gameRunning = false;
     
-    playSting();
+    playSting('lumen');
 
     if (score > highScore) {
         highScore = score;
