@@ -30,12 +30,27 @@ const fish = {
     tailAngle: 0
 };
 
+// Original Diving Heron
 const heron = {
     x: 0, y: -100,
     active: false,
     diving: false,
     diveSpeed: 0,
     cooldown: 2000
+};
+
+// New Stalking Heron (Phase 2)
+const stalkerHeron = {
+    side: 'left', // 'left' or 'right'
+    x: 0,
+    y: 0,
+    active: false,
+    stalking: false,
+    striking: false,
+    strikeProgress: 0,
+    cooldown: 8000, // Starts after 8 seconds
+    headX: 0,
+    headY: 0
 };
 
 let lilies = [];
@@ -69,7 +84,6 @@ function handleOrientation(e) {
 }
 
 if (window.DeviceOrientationEvent) {
-    // For Android and older iOS, it just works. For newer iOS, permission is requested on START.
     if (typeof DeviceOrientationEvent.requestPermission !== 'function') {
         window.addEventListener('deviceorientation', handleOrientation);
     }
@@ -87,8 +101,7 @@ canvas.addEventListener('touchstart', e => {
     if (!gameRunning) return;
     e.preventDefault();
     lastTouchTime = performance.now();
-    tiltX = 0;
-    tiltY = 0;
+    tiltX = 0; tiltY = 0;
     updateTouchTarget(e);
 }, { passive: false });
 
@@ -96,15 +109,13 @@ canvas.addEventListener('touchmove', e => {
     if (!gameRunning) return;
     e.preventDefault();
     lastTouchTime = performance.now();
-    tiltX = 0;
-    tiltY = 0;
+    tiltX = 0; tiltY = 0;
     updateTouchTarget(e);
 }, { passive: false });
 
 canvas.addEventListener('mousemove', e => {
     if (!gameRunning) return;
-    tiltX = 0;
-    tiltY = 0;
+    tiltX = 0; tiltY = 0;
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
@@ -119,10 +130,17 @@ function initGame() {
     fish.targetY = fish.y;
     fish.angle = 0;
     fish.tailAngle = 0;
+    
     heron.active = false;
     heron.diving = false;
     heron.diveSpeed = 0;
     heron.cooldown = 2000;
+
+    stalkerHeron.active = false;
+    stalkerHeron.stalking = false;
+    stalkerHeron.striking = false;
+    stalkerHeron.cooldown = 8000;
+
     lilies = [];
     ripples = [];
     bubbles = [];
@@ -136,7 +154,6 @@ function initGame() {
     initReeds();
     updateScoreUI();
     
-    // Ensure game over screen fades out
     const goScreen = document.getElementById('gameOver');
     goScreen.classList.remove('active');
     goScreen.style.display = 'none';
@@ -180,6 +197,7 @@ function updateScoreUI() {
 }
 
 function updateHeron(deltaTime) {
+    // --- Original Diving Heron ---
     heron.cooldown -= deltaTime;
 
     if (!heron.active && heron.cooldown <= 0) {
@@ -217,6 +235,53 @@ function updateHeron(deltaTime) {
             heron.cooldown = 4000 + Math.random() * 3000;
         }
     }
+
+    // --- Stalking Heron (Phase 2) ---
+    if (!stalkerHeron.active) {
+        stalkerHeron.cooldown -= deltaTime;
+        if (stalkerHeron.cooldown <= 0) {
+            stalkerHeron.active = true;
+            stalkerHeron.side = Math.random() > 0.5 ? 'left' : 'right';
+            stalkerHeron.x = stalkerHeron.side === 'left' ? canvas.width * 0.15 : canvas.width * 0.85;
+            stalkerHeron.y = canvas.height * 0.28; // Stand on the waterline
+            stalkerHeron.stalking = true;
+        }
+    }
+
+    if (stalkerHeron.active && !stalkerHeron.striking) {
+        // Track the fish's X position
+        stalkerHeron.headX = stalkerHeron.x + (fish.x - stalkerHeron.x) * 0.05;
+        stalkerHeron.headY = stalkerHeron.y - 40 + Math.sin(time / 600) * 5;
+
+        // Strike condition: fish is on its side and too close to the surface
+        const isOnMySide = stalkerHeron.side === 'left' ? (fish.x < canvas.width * 0.35) : (fish.x > canvas.width * 0.65);
+        if (isOnMySide && fish.y < canvas.height * 0.5) {
+            stalkerHeron.striking = true;
+            stalkerHeron.strikeProgress = 0;
+        }
+    }
+
+    if (stalkerHeron.striking) {
+        stalkerHeron.strikeProgress += deltaTime;
+        const progress = Math.min(1, stalkerHeron.strikeProgress / 250); // Strike takes 250ms
+        
+        // Fast plunge down
+        stalkerHeron.headY = stalkerHeron.y - 40 + (canvas.height * 0.6 - (stalkerHeron.y - 40)) * progress;
+
+        // Check collision during the strike
+        const hitBox = { x: stalkerHeron.headX, y: stalkerHeron.headY };
+        if (Math.hypot(fish.x - hitBox.x, fish.y - hitBox.y) < 25) {
+            gameOver();
+            return;
+        }
+
+        if (progress >= 1) {
+            // Missed, reset
+            stalkerHeron.striking = false;
+            stalkerHeron.active = false;
+            stalkerHeron.cooldown = 12000 + Math.random() * 5000; // Long cooldown
+        }
+    }
 }
 
 function isColliding(a, b, r1, r2) {
@@ -237,34 +302,30 @@ function update(deltaTime) {
     const dx = fish.targetX - fish.x;
     const dy = fish.targetY - fish.y;
     
-    // Smooth movement
     fish.x += dx * 0.08;
     fish.y += dy * 0.08;
     fish.angle = Math.atan2(dy, dx);
 
-    // Tail wiggles based on movement speed and time
     const speed = Math.hypot(dx, dy);
     if (speed > 1) {
         fish.tailAngle = Math.sin(time / 100) * 0.5;
     } else {
-        fish.tailAngle = Math.sin(time / 300) * 0.1; // slow idle wiggle
+        fish.tailAngle = Math.sin(time / 300) * 0.1;
     }
 
-    // Ripple trail
     trailTimer += deltaTime;
     if (speed > 0.5 && trailTimer > 200) {
         ripples.push({ x: fish.x, y: fish.y, r: 5, alpha: 0.4 });
         trailTimer = 0;
     }
 
-    // Update stat bars
     const hungerBar = document.getElementById('hungerBar');
     const strainBar = document.getElementById('strainBar');
     const focusBar = document.getElementById('focusBar');
     if (hungerBar && strainBar && focusBar) {
         let hungerValue = Math.max(10, 100 - (time / 1000) + (score * 5));
         hungerBar.style.width = `${Math.min(100, hungerValue)}%`;
-        let strainValue = heron.active ? (heron.diving ? 90 : 40) : 15;
+        let strainValue = (heron.active || stalkerHeron.active) ? (heron.diving || stalkerHeron.striking ? 90 : 40) : 15;
         strainBar.style.width = `${strainValue}%`;
         let focusValue = 100 - ((fish.y / canvas.height) * 100);
         focusBar.style.width = `${Math.max(10, focusValue)}%`;
@@ -281,7 +342,6 @@ function update(deltaTime) {
         if (isColliding(fish, lily, 18, lily.size / 2)) {
             score += 1;
             lilies.splice(i, 1);
-            // Spawn a collecting ripple
             ripples.push({ x: lily.x, y: lily.y, r: 5, alpha: 0.8 });
             updateScoreUI();
             continue;
@@ -389,15 +449,14 @@ function draw() {
         ctx.stroke();
     });
 
-    // --- FISH RENDERING WITH TAIL ANIMATION ---
+    // --- FISH RENDERING ---
     ctx.save();
     ctx.translate(fish.x, fish.y);
     ctx.rotate(fish.angle);
     
-    // Tail (Animated)
     ctx.save();
     ctx.translate(-16, 0); 
-    ctx.rotate(fish.tailAngle); // Apply the wiggle
+    ctx.rotate(fish.tailAngle);
     ctx.fillStyle = '#ffa902';
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -406,7 +465,6 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
-    // Body
     const bodyGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
     bodyGrad.addColorStop(0, '#ffd700');
     bodyGrad.addColorStop(1, '#f77f00');
@@ -415,7 +473,6 @@ function draw() {
     ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
     ctx.fill();
     
-    // Eye
     ctx.fillStyle = '#000';
     ctx.beginPath();
     ctx.arc(11, -2, 2.5, 0, Math.PI * 2);
@@ -426,6 +483,7 @@ function draw() {
     ctx.fill();
     ctx.restore();
 
+    // --- ORIGINAL DIVING HERON ---
     if (heron.active) {
         ctx.save();
         ctx.translate(heron.x, heron.y);
@@ -447,6 +505,7 @@ function draw() {
             ctx.closePath();
             ctx.fill();
         } else {
+            // Standing heron (simplified)
             ctx.fillStyle = '#e9ecef';
             ctx.beginPath();
             ctx.ellipse(0, 15, 22, 12, 0, 0, Math.PI * 2);
@@ -476,6 +535,70 @@ function draw() {
         }
         ctx.restore();
     }
+
+    // --- STALKING HERON (Phase 2) ---
+    if (stalkerHeron.active) {
+        ctx.save();
+        ctx.translate(stalkerHeron.x, stalkerHeron.y);
+        // Flip if on the right side
+        if (stalkerHeron.side === 'right') {
+            ctx.scale(-1, 1);
+        }
+
+        // Legs (standing in water)
+        ctx.strokeStyle = '#dee2e6';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-5, -40);
+        ctx.moveTo(10, 0);
+        ctx.lineTo(15, -40);
+        ctx.stroke();
+
+        // Body
+        ctx.fillStyle = '#e9ecef';
+        ctx.beginPath();
+        ctx.ellipse(5, -60, 25, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Neck & Head (tracking)
+        ctx.strokeStyle = '#dee2e6';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(15, -70);
+        
+        // If striking, the neck stretches down rapidly
+        let neckTargetX = stalkerHeron.headX - stalkerHeron.x;
+        let neckTargetY = (stalkerHeron.headY - stalkerHeron.y);
+        if (stalkerHeron.side === 'right') neckTargetX = -neckTargetX; // Adjust for flipped canvas
+        
+        ctx.quadraticCurveTo(25, -100, neckTargetX, neckTargetY);
+        ctx.stroke();
+
+        // Head / Beak
+        ctx.fillStyle = '#f8f9fa';
+        ctx.beginPath();
+        ctx.arc(neckTargetX, neckTargetY, 8, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Beak (sharp and pointing down)
+        ctx.fillStyle = '#e07a5f';
+        ctx.beginPath();
+        ctx.moveTo(neckTargetX + 6, neckTargetY - 2);
+        ctx.lineTo(neckTargetX + 20, neckTargetY + 30); // Long beak pointing down
+        ctx.lineTo(neckTargetX + 2, neckTargetY + 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Eye
+        ctx.fillStyle = '#212529';
+        ctx.beginPath();
+        ctx.arc(neckTargetX + 2, neckTargetY - 2, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
 }
 
 function gameLoop(timestamp) {
@@ -491,7 +614,6 @@ function gameLoop(timestamp) {
 }
 
 function startGame() {
-    // Request tilt permission on user interaction (iOS)
     requestTiltPermission();
 
     document.getElementById('startScreen').style.opacity = '0';
@@ -510,10 +632,8 @@ function gameOver() {
     document.getElementById('finalScore').textContent = score;
     updateScoreUI();
     
-    // Trigger the gentle fade in
     const goScreen = document.getElementById('gameOver');
     goScreen.style.display = 'flex';
-    // Small delay to let the DOM catch up before adding the active class
     setTimeout(() => {
         goScreen.classList.add('active');
     }, 50);
