@@ -6,19 +6,25 @@ bgMountains.src = './assets/images/mountains.png';
 const bgGrass = new Image();
 bgGrass.src = './assets/images/grass.png';
 
-// Load Prism Sprites
-const prismSprite = new Image();
-prismSprite.src = './assets/images/prism.png';
-const prismTalk = new Image();
-prismTalk.src = './assets/images/prism_talk.png';
-const prismBlink = new Image();
-prismBlink.src = './assets/images/prism_blink.png';
+// Load All Council Sprites
+const sprites = {
+    prism: new Image(),
+    solon: new Image(),
+    lumen: new Image(),
+    vertex: new Image(),
+    ripple: new Image()
+};
+sprites.prism.src = './assets/images/prism.png';
+sprites.solon.src = './assets/images/solon_body.png';
+sprites.lumen.src = './assets/images/lumen.png';
+sprites.vertex.src = './assets/images/vertex.png';
+sprites.ripple.src = './assets/images/ripple.png';
 
 // Web Audio API Setup
 let audioCtx = null;
 let bgMusicBuffer = null;
 let stingBuffer = null;
-let prismStingBuffer = null;
+let councilStingBuffer = null;
 let bgMusicSource = null;
 
 async function loadAudio() {
@@ -29,8 +35,8 @@ async function loadAudio() {
         const stingResponse = await fetch('./assets/audio/stings/lumen_sting.mp3');
         stingBuffer = await audioCtx.decodeAudioData(await stingResponse.arrayBuffer());
 
-        const prismResponse = await fetch('./assets/audio/stings/prism_sting.mp3');
-        prismStingBuffer = await audioCtx.decodeAudioData(await prismResponse.arrayBuffer());
+        const councilResponse = await fetch('./assets/audio/stings/prism_sting.mp3');
+        councilStingBuffer = await audioCtx.decodeAudioData(await councilResponse.arrayBuffer());
     } catch (e) {
         console.error("Audio failed to load:", e);
     }
@@ -53,7 +59,7 @@ function playSting(type = 'lumen') {
     if (!audioCtx) return;
     if (bgMusicSource && type === 'lumen') bgMusicSource.stop();
     
-    const buffer = type === 'prism' ? prismStingBuffer : stingBuffer;
+    const buffer = type === 'council' ? councilStingBuffer : stingBuffer;
     if (!buffer) return;
 
     const stingSource = audioCtx.createBufferSource();
@@ -108,19 +114,22 @@ const pike = {
     phase: 0
 };
 
-// Prism (Now with Dialogue and longer stay)
-const prism = {
-    x: 0, y: 0,
-    active: false,
-    cooldown: 30000, // First appearance at 30 seconds
+// The Council Manager
+const council = {
+    active: null,
+    cooldown: 45000, // First appearance at 45s
+    roster: [
+        { id: 'prism', speed: 0.4, depth: 0.6, dialogue: 'DIALOGUE_AMBIENT', size: 80 },
+        { id: 'solon', speed: 0.15, depth: 0.8, dialogue: 'DIALOGUE_FACTS', size: 100 },
+        { id: 'lumen', speed: 0.25, depth: 0.7, dialogue: 'DIALOGUE_WISDOM', size: 70 },
+        { id: 'vertex', speed: 0.3, depth: 0.85, dialogue: 'DIALOGUE_JOKES', size: 60 },
+        { id: 'ripple', speed: 0.35, depth: 0.5, dialogue: 'DIALOGUE_AMBIENT', size: 70 }
+    ],
+    currentMember: null,
+    lifespan: 0,
     phase: 0,
-    lifespan: 0, // Counts up to 90 seconds
     dialogueTimer: 0,
-    currentLine: null,
-    bubbleTimer: 0,
-    isTalking: false,
-    isBlinking: false,
-    blinkTimer: 0
+    isTalking: false
 };
 
 let activeBubbles = [];
@@ -129,18 +138,12 @@ let ripples = [];
 let reeds = [];
 let bubbles = [];
 
-// Helper to get random dialogue line
-function getRandomDialogueLine() {
-    const files = [
-        window.DIALOGUE_AMBIENT,
-        window.DIALOGUE_JOKES,
-        window.DIALOGUE_FACTS
-    ].filter(f => f !== undefined && f.length > 0);
-
-    if (files.length === 0) return ["Prism", "..."];
+// Helper to get random dialogue line based on member's mapping
+function getRandomDialogueLine(memberData) {
+    const dialogueArray = window[memberData.dialogue];
+    if (!dialogueArray || dialogueArray.length === 0) return ["Council", "..."];
     
-    const chosenFile = files[Math.floor(Math.random() * files.length)];
-    const chosenConvo = chosenFile[Math.floor(Math.random() * chosenFile.length)];
+    const chosenConvo = dialogueArray[Math.floor(Math.random() * dialogueArray.length)];
     const chosenLine = chosenConvo[Math.floor(Math.random() * chosenConvo.length)];
     return chosenLine;
 }
@@ -226,8 +229,9 @@ function initGame() {
     pike.active = false;
     pike.cooldown = 15000;
 
-    prism.active = false;
-    prism.cooldown = 30000;
+    council.active = null;
+    council.currentMember = null;
+    council.cooldown = 45000; // Reset timer
     activeBubbles = [];
 
     lilies = [];
@@ -356,64 +360,63 @@ function updatePike(deltaTime) {
     }
 }
 
-function updatePrism(deltaTime) {
-    if (!prism.active) {
-        prism.cooldown -= deltaTime;
-        if (prism.cooldown <= 0) {
-            prism.direction = Math.random() > 0.5 ? 1 : -1;
-            prism.x = prism.direction === 1 ? canvas.width * 0.1 : canvas.width * 0.9;
-            prism.y = canvas.height * 0.6 + Math.random() * (canvas.height * 0.2);
-            prism.active = true;
-            prism.phase = 0;
-            prism.lifespan = 90000; // 90 seconds
-            prism.dialogueTimer = 2000; 
-            playSting('prism');
+function updateCouncil(deltaTime) {
+    if (!council.active) {
+        council.cooldown -= deltaTime;
+        if (council.cooldown <= 0) {
+            // Pick a random member from the roster
+            council.currentMember = council.roster[Math.floor(Math.random() * council.roster.length)];
+            
+            // Setup their position and state
+            council.direction = Math.random() > 0.5 ? 1 : -1;
+            council.x = council.direction === 1 ? canvas.width * 0.1 : canvas.width * 0.9;
+            council.y = canvas.height * council.currentMember.depth;
+            
+            council.active = true;
+            council.phase = 0;
+            council.lifespan = 90000; // 90 seconds
+            council.dialogueTimer = 2000; 
+            council.isTalking = false;
+            
+            playSting('council');
         }
         return;
     }
 
-    prism.phase += deltaTime / 1000;
-    prism.lifespan -= deltaTime;
-    
-    // Blinking logic
-    prism.blinkTimer -= deltaTime;
-    if (prism.blinkTimer <= 0) {
-        prism.isBlinking = true;
-        prism.blinkTimer = 4000 + Math.random() * 2000;
-        setTimeout(() => { prism.isBlinking = false; }, 150);
-    }
+    council.phase += deltaTime / 1000;
+    council.lifespan -= deltaTime;
 
     // Drift movement
-    prism.x += prism.direction * 0.3;
-    prism.y += Math.sin(prism.phase * 2) * 0.2;
+    council.x += council.direction * council.currentMember.speed;
+    council.y += Math.sin(council.phase * 2) * 0.2;
 
     // Dialogue logic
-    prism.dialogueTimer -= deltaTime;
-    if (prism.dialogueTimer <= 0 && activeBubbles.length === 0) {
-        const line = getRandomDialogueLine();
+    council.dialogueTimer -= deltaTime;
+    if (council.dialogueTimer <= 0 && activeBubbles.length === 0) {
+        const line = getRandomDialogueLine(council.currentMember);
         activeBubbles.push({
             speaker: line[0],
             text: line[1],
-            x: prism.x,
-            y: prism.y - 40,
+            x: council.x,
+            y: council.y - 40,
             alpha: 1.0,
             vy: -0.3
         });
-        prism.isTalking = true;
-        prism.dialogueTimer = 8000 + Math.random() * 5000; // Next talk in 8-13 seconds
+        council.isTalking = true;
+        council.dialogueTimer = 8000 + Math.random() * 5000;
     }
 
-    // If no bubbles are left, stop talking
     if (activeBubbles.length === 0) {
-        prism.isTalking = false;
+        council.isTalking = false;
     }
 
     // Despawn
-    if (prism.lifespan <= 0 || 
-        (prism.direction === 1 && prism.x > canvas.width + 100) ||
-        (prism.direction === -1 && prism.x < -100)) {
-        prism.active = false;
-        prism.cooldown = 60000 + Math.random() * 60000; // 1-2 minute cooldown
+    if (council.lifespan <= 0 || 
+        (council.direction === 1 && council.x > canvas.width + 100) ||
+        (council.direction === -1 && council.x < -100)) {
+        council.active = false;
+        council.currentMember = null;
+        council.cooldown = 60000 + Math.random() * 30000; 
     }
 }
 
@@ -423,9 +426,8 @@ function updateBubbles(deltaTime) {
         b.y += b.vy;
         b.alpha -= 0.002;
         
-        // Float towards Prism if she moves
-        if (prism.active) {
-            b.x += (prism.x - b.x) * 0.05;
+        if (council.active) {
+            b.x += (council.x - b.x) * 0.05;
         }
 
         if (b.alpha <= 0) {
@@ -479,7 +481,7 @@ function update(deltaTime) {
         let strainValue = 15;
         if (heron.active) strainValue = heron.diving ? 90 : 40;
         if (pike.active) strainValue = Math.max(strainValue, 60);
-        if (prism.active) strainValue = Math.max(strainValue, 20); 
+        if (council.active) strainValue = Math.max(strainValue, 20); 
         
         strainBar.style.width = `${strainValue}%`;
 
@@ -523,7 +525,7 @@ function update(deltaTime) {
 
     updateHeron(deltaTime);
     updatePike(deltaTime);
-    updatePrism(deltaTime);
+    updateCouncil(deltaTime);
     updateBubbles(deltaTime);
 }
 
@@ -584,16 +586,16 @@ function draw() {
         ctx.fillRect(0, y, canvas.width, 2);
     }
 
-    if (prism.active) {
-        const beamGrad = ctx.createLinearGradient(prism.x, canvas.height * 0.28, prism.x, prism.y);
+    if (council.active) {
+        const beamGrad = ctx.createLinearGradient(council.x, canvas.height * 0.28, council.x, council.y);
         beamGrad.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
         beamGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
         ctx.fillStyle = beamGrad;
         ctx.beginPath();
-        ctx.moveTo(prism.x - 30, canvas.height * 0.28);
-        ctx.lineTo(prism.x + 30, canvas.height * 0.28);
-        ctx.lineTo(prism.x + 100, prism.y + 50);
-        ctx.lineTo(prism.x - 100, prism.y + 50);
+        ctx.moveTo(council.x - 30, canvas.height * 0.28);
+        ctx.lineTo(council.x + 30, canvas.height * 0.28);
+        ctx.lineTo(council.x + 100, council.y + 50);
+        ctx.lineTo(council.x - 100, council.y + 50);
         ctx.closePath();
         ctx.fill();
     }
@@ -645,284 +647,4 @@ function draw() {
     ctx.rotate(fish.tailAngle);
     ctx.fillStyle = '#ff9a3c';
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-10, -9, -6, 0);
-    ctx.quadraticCurveTo(-10, 9, 0, 0);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.fillStyle = '#ffd166'; 
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    
-    ctx.fillStyle = '#1c1530'; 
-    ctx.beginPath();
-    ctx.arc(11, -2, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Prism
-    if (prism.active) {
-        ctx.save();
-        ctx.translate(prism.x, prism.y);
-        
-        if (prism.direction === -1) {
-            ctx.scale(-1, 1);
-        }
-
-        const scaleX = 1 + Math.sin(prism.phase * 3) * 0.1;
-        const scaleY = 1 + Math.cos(prism.phase * 3) * 0.1;
-        ctx.scale(scaleX, scaleY);
-
-        ctx.shadowColor = '#a8b8d0';
-        ctx.shadowBlur = 20;
-
-        let currentSprite = prismSprite;
-        if (prism.isTalking) currentSprite = prismTalk;
-        else if (prism.isBlinking) currentSprite = prismBlink;
-
-        if (currentSprite.complete && currentSprite.naturalWidth > 0) {
-            const spriteW = 80;
-            const spriteH = 80;
-            ctx.drawImage(currentSprite, -spriteW/2, -spriteH/2, spriteW, spriteH);
-        } else {
-            ctx.fillStyle = '#a8b8d0';
-            ctx.beginPath();
-            ctx.ellipse(0, 0, 25, 35, 0, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        
-        ctx.restore();
-    }
-
-    // Pike
-    if (pike.active) {
-        ctx.save();
-        ctx.translate(pike.x, pike.y);
-        
-        if (pike.direction === -1) {
-            ctx.scale(-1, 1);
-        }
-
-        ctx.fillStyle = '#1e3d2a'; 
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 50, 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#121c14';
-        ctx.beginPath();
-        ctx.moveTo(-45, 0);
-        ctx.lineTo(-65, -15);
-        ctx.lineTo(-65, 15);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(-10, -12);
-        ctx.lineTo(10, -12);
-        ctx.lineTo(0, -25);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#1e3d2a';
-        ctx.beginPath();
-        ctx.moveTo(30, -10);
-        ctx.lineTo(60, 0);
-        ctx.lineTo(30, 10);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#ffd166';
-        ctx.beginPath();
-        ctx.arc(25, -4, 3, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.fillStyle = '#1c1530';
-        ctx.beginPath();
-        ctx.arc(26, -4, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-    }
-
-    // Heron
-    if (heron.active) {
-        const bodyY = canvas.height * 0.28;
-        
-        ctx.save();
-        ctx.translate(heron.bodyX, bodyY);
-
-        ctx.strokeStyle = '#120c1a';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(-8, 0); ctx.lineTo(-12, -40);
-        ctx.moveTo(8, 0); ctx.lineTo(12, -40);
-        ctx.stroke();
-
-        ctx.fillStyle = '#2a3b52';
-        ctx.beginPath();
-        ctx.ellipse(0, -55, 35, 22, 0, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.fillStyle = '#1c2838';
-        ctx.beginPath();
-        ctx.ellipse(-5, -50, 25, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-
-        const bodyX = heron.bodyX;
-        const bodyBaseY = bodyY - 65;
-        
-        ctx.strokeStyle = '#e0e1dd'; 
-        ctx.lineWidth = 8;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(bodyX, bodyBaseY);
-        
-        const midX = bodyX + (heron.x - bodyX) * 0.5;
-        const midY = bodyBaseY + (heron.y - bodyBaseY) * 0.5;
-        ctx.quadraticCurveTo(midX + 20, midY, heron.x, heron.y);
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(heron.x, heron.y);
-        
-        const headAngle = Math.atan2(fish.y - heron.y, fish.x - heron.x);
-        ctx.rotate(headAngle);
-
-        ctx.fillStyle = '#e0e1dd';
-        ctx.beginPath();
-        ctx.arc(0, 0, 9, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.fillStyle = '#120c1a';
-        ctx.beginPath();
-        ctx.arc(-2, -5, 5, 0, Math.PI);
-        ctx.fill();
-
-        ctx.fillStyle = '#ff9a3c';
-        ctx.beginPath();
-        ctx.moveTo(5, -4);
-        ctx.lineTo(8, 4);
-        ctx.lineTo(38, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#ffd166';
-        ctx.beginPath();
-        ctx.arc(2, -2, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-    }
-
-    // Dialogue Bubbles
-    activeBubbles.forEach(b => {
-        ctx.save();
-        ctx.globalAlpha = b.alpha;
-        
-        ctx.font = 'bold 14px Trebuchet MS';
-        const textWidth = ctx.measureText(`"${b.text}"`).width;
-        const bubbleW = textWidth + 40;
-        const bubbleH = 50;
-        
-        const bx = b.x - bubbleW / 2;
-        const by = b.y - bubbleH;
-
-        // Bubble background
-        ctx.fillStyle = '#1c1530';
-        ctx.strokeStyle = '#ffd166';
-        ctx.lineWidth = 2;
-        
-        ctx.beginPath();
-        ctx.roundRect(bx, by, bubbleW, bubbleH, 10);
-        ctx.fill();
-        ctx.stroke();
-
-        // Text
-        ctx.fillStyle = '#ffd166';
-        ctx.textAlign = 'center';
-        ctx.fillText(b.speaker, b.x, by + 18);
-        
-        ctx.fillStyle = '#e0e1dd';
-        ctx.font = '12px Trebuchet MS';
-        ctx.fillText(`"${b.text}"`, b.x, by + 36);
-
-        ctx.restore();
-    });
-}
-
-// Polyfill for roundRect if not supported
-if (!CanvasRenderingContext2D.prototype.roundRect) {
-    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
-        if (w < 2 * r) r = w / 2;
-        if (h < 2 * r) r = h / 2;
-        this.beginPath();
-        this.moveTo(x + r, y);
-        this.arcTo(x + w, y, x + w, y + h, r);
-        this.arcTo(x + w, y + h, x, y + h, r);
-        this.arcTo(x, y + h, x, y, r);
-        this.arcTo(x, y, x + w, y, r);
-        this.closePath();
-        return this;
-    };
-}
-
-function gameLoop(timestamp) {
-    const deltaTime = timestamp - (gameLoop.lastTime || timestamp);
-    gameLoop.lastTime = timestamp;
-    
-    if (gameRunning) {
-        update(deltaTime);
-        draw();
-    }
-    
-    requestAnimationFrame(gameLoop);
-}
-
-async function startGame() {
-    requestTiltPermission();
-    
-    if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        await loadAudio();
-    }
-    
-    if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-    }
-    
-    playBgMusic();
-
-    document.getElementById('startScreen').style.opacity = '0';
-    document.getElementById('startScreen').style.pointerEvents = 'none';
-    document.getElementById('gameUI').style.display = 'flex';
-    gameRunning = true;
-    initGame();
-}
-
-function gameOver() {
-    gameRunning = false;
-    
-    playSting('lumen');
-
-    if (score > highScore) {
-        highScore = score;
-        localStorage.setItem('heronHighScore', highScore.toString());
-    }
-    document.getElementById('finalScore').textContent = score;
-    updateScoreUI();
-    
-    const goScreen = document.getElementById('gameOver');
-    goScreen.style.display = 'flex';
-    setTimeout(() => {
-        goScreen.classList.add('active');
-    }, 50);
-}
-
-document.getElementById('startBtn').addEventListener('click', startGame);
-document.getElementById('restartBtn').addEventListener('click', startGame);
-
-requestAnimationFrame(gameLoop);
+    ctx.moveTo(
